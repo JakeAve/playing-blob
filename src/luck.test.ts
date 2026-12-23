@@ -7,13 +7,20 @@ const SEEDS = [1, 2, 3, 4, 5, 6];
 test("the ocean does the same thing whatever the player does", { timeout: 60_000 }, () => {
   const events = (seed: number, player?: typeof adapt) => {
     const log: string[] = [];
+    const seen = new Set<object>();
     play(seed, 6, player, ({ menu, tide, predators }) => {
       const now = [
-        ...menu.map((food) => `${food.color} ${food.shape} ${food.here} ${food.until}`),
+        ...menu.map(
+          (food) => `${food.color} ${food.shape} ${food.here} ${food.until} ${food.heading}`,
+        ),
         tide && `${tide.trait} ${tide.from} ${tide.until}`,
-        ...predators.map((hunter) => `${hunter.color} ${hunter.from} ${hunter.until}`),
       ].join();
       if (now !== log.at(-1)) log.push(now);
+      // Only arrivals: how long one takes to swim out depends on where its last meal was.
+      for (const hunter of predators) {
+        if (!seen.has(hunter)) log.push(`${hunter.colors.join()} ${hunter.until}`, now);
+        seen.add(hunter);
+      }
     });
     return log;
   };

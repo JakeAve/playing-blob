@@ -1,5 +1,4 @@
 import {
-  FOOD_LIFE,
   FOOD_RADIUS,
   HEIGHT,
   PREDATOR_RADIUS,
@@ -174,10 +173,11 @@ function drawPredator(ctx: CanvasRenderingContext2D, paint: Paint, hunter: Preda
   ctx.save();
   ctx.translate(hunter.x, hunter.y);
   ctx.rotate(hunter.heading);
-  ctx.strokeStyle = paint(hunter.color);
+  const { colors } = hunter;
   ctx.lineWidth = r * 0.12;
   ctx.lineCap = "round";
-  for (const side of [-0.5, 0, 0.5]) {
+  [-0.5, 0, 0.5].forEach((side, i) => {
+    ctx.strokeStyle = paint(colors[i % colors.length]!);
     ctx.beginPath();
     ctx.moveTo(-r * 0.8, side * r);
     ctx.quadraticCurveTo(
@@ -187,21 +187,34 @@ function drawPredator(ctx: CanvasRenderingContext2D, paint: Paint, hunter: Preda
       side * r * 1.3,
     );
     ctx.stroke();
-  }
+  });
   ctx.beginPath();
   ctx.moveTo(r * 0.15, 0);
   ctx.arc(0, 0, r, gape, Math.PI * 2 - gape);
   ctx.closePath();
   ctx.fillStyle = paint("predator");
   ctx.fill();
+  // Its outline and eye are split between the colours it eats.
   ctx.lineWidth = r * 0.14;
   ctx.lineJoin = "round";
-  ctx.stroke();
+  const jaw = Math.PI * 2 - gape * 2;
+  colors.forEach((color, i) => {
+    ctx.strokeStyle = paint(color);
+    ctx.beginPath();
+    if (i === 0) ctx.moveTo(r * 0.15, 0);
+    ctx.arc(0, 0, r, gape + (jaw * i) / colors.length, gape + (jaw * (i + 1)) / colors.length);
+    if (i === colors.length - 1) ctx.lineTo(r * 0.15, 0);
+    ctx.stroke();
+  });
   ctx.translate(-r * 0.35, 0);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
-  ctx.fillStyle = paint(hunter.color);
-  ctx.fill();
+  colors.forEach((color, i) => {
+    const slice = (Math.PI * 2) / colors.length;
+    ctx.fillStyle = paint(color);
+    ctx.beginPath();
+    if (colors.length > 1) ctx.moveTo(0, 0);
+    ctx.arc(0, 0, r * 0.32, i * slice, (i + 1) * slice);
+    ctx.fill();
+  });
   ctx.beginPath();
   ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
   ctx.fillStyle = paint("ink");
@@ -222,8 +235,8 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   for (const food of world.food) {
-    // Fades in and out over two seconds, and stays quieter than the blobs.
-    ctx.globalAlpha = 0.85 * Math.min(1, food.age / 2, (FOOD_LIFE - food.age) / 2);
+    // Quieter than the blobs.
+    ctx.globalAlpha = 0.85;
     ctx.save();
     ctx.translate(food.x, food.y);
     ctx.rotate(food.spin + world.time * 0.3);
@@ -263,11 +276,7 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
     ctx.restore();
   }
 
-  for (const hunter of world.predators) {
-    // Rises out of the deep and sinks back into it.
-    ctx.globalAlpha = Math.min(1, (world.time - hunter.from) / 2, (hunter.until - world.time) / 2);
-    drawPredator(ctx, paint, hunter, world.time);
-  }
+  for (const hunter of world.predators) drawPredator(ctx, paint, hunter, world.time);
 
   for (const puff of world.puffs) {
     const t = puff.age / PUFF_SECONDS;

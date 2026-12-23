@@ -1,5 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
+  HEIGHT,
+  WIDTH,
   addBlob,
   eats,
   fullAt,
@@ -10,6 +12,7 @@ import {
   seeded,
   step,
   type Body,
+  type Color,
   type FoodKind,
 } from "./sim";
 
@@ -35,7 +38,7 @@ test("smooth feeds and spiky hurts", () => {
     const blob = world.blobs[0]!;
     world.blobs = [blob];
     const { x, y } = blob;
-    world.food = [{ x, y, color: "red", shape: "triangle", age: 1, spin: 0 }];
+    world.food = [{ x, y, color: "red", shape: "triangle", vx: 0, vy: 0, spin: 0 }];
     if (poison) world.tide = { trait: "triangle", from: 0, until: 60 };
     step(world, 1 / 30);
     return blob.energy;
@@ -79,31 +82,47 @@ test("a change outlives the blob it was given to", () => {
   expect(world.blobs.filter((b) => b.change)).toHaveLength(1);
 });
 
-test("a predator goes for its favourite colour, and others only when hungry", () => {
-  const hunt = (energy: number) => {
+test("a predator eats every colour it wears, and never any other", () => {
+  const left = (colors: Color[]) => {
     const world = newWorld(seeded(1));
     world.food = [];
-    const [near, far] = world.blobs;
-    world.blobs = [near!, far!];
-    Object.assign(near!, { x: 1000, y: 450, body: BLUE_TRIANGLE });
-    Object.assign(far!, { x: 1200, y: 450, body: RED_TRIANGLE });
-    world.predators = [
-      { x: 1000, y: 450, heading: 0, color: "red", energy, digesting: 0, from: 0, until: 60 },
-    ];
-    step(world, 1 / 30);
+    world.blobs = world.blobs.slice(0, 2);
+    Object.assign(world.blobs[0]!, { x: 1000, y: 450, body: BLUE_TRIANGLE });
+    Object.assign(world.blobs[1]!, { x: 1100, y: 450, body: RED_TRIANGLE });
+    world.predators = [{ x: 1000, y: 450, heading: 0, colors, digesting: 0, until: 60 }];
+    for (let i = 0; i < 20 * 30; i++) step(world, 1 / 30);
     return world.blobs.map((b) => kindOf(b.body));
   };
-  expect(hunt(6)).toContain(kindOf(BLUE_TRIANGLE));
-  const world = newWorld(seeded(1));
-  world.food = [];
-  const only = world.blobs[0]!;
-  world.blobs = [only];
-  Object.assign(only, { x: 1000, y: 450, body: BLUE_TRIANGLE });
-  world.predators = [
-    { x: 1000, y: 450, heading: 0, color: "red", energy: 1, digesting: 0, from: 0, until: 60 },
-  ];
-  step(world, 1 / 30);
-  expect(world.blobs).toHaveLength(0);
+  expect(left(["red"])).toEqual([kindOf(BLUE_TRIANGLE)]);
+  expect(left(["yellow"])).toHaveLength(2);
+  expect(left(["red", "blue"])).toEqual([]);
+});
+
+test("food and predators only ever enter and leave past the edges", () => {
+  const world = newWorld(seeded(2));
+  world.blobs = []; // Nobody to eat the food, so drifting out is the only way to go.
+  const outside = ({ x, y }: { x: number; y: number }) => x < 0 || y < 0 || x > WIDTH || y > HEIGHT;
+  let before = new Set<{ x: number; y: number }>([...world.food, ...world.predators]);
+  let entered = 0;
+  let left = 0;
+  let inView = 0;
+  for (let i = 0; i < 6 * 1800; i++) {
+    step(world, 1 / 30);
+    const now = new Set<{ x: number; y: number }>([...world.food, ...world.predators]);
+    for (const thing of now) {
+      if (before.has(thing)) continue;
+      entered++;
+      if (!outside(thing)) inView++;
+    }
+    for (const thing of before) {
+      if (now.has(thing)) continue;
+      left++;
+      if (!outside(thing)) inView++;
+    }
+    before = now;
+  }
+  expect(inView).toBe(0);
+  expect(Math.min(entered, left)).toBeGreaterThan(500);
 });
 
 test("variety is insurance: a mixed colony outlives a tide that guts a specialist", () => {
@@ -115,6 +134,7 @@ test("variety is insurance: a mixed colony outlives a tide that guts a specialis
       shape,
       here: true,
       until: Infinity,
+      heading: 0,
     }));
     world.blobs = [];
     for (let i = 0; i < 12; i++)

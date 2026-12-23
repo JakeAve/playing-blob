@@ -16,7 +16,7 @@ export const HEIGHT = 900;
 
 // Tuning
 /** For each kind of food in the ocean. */
-const FOOD_PER_SECOND = 2.2;
+const FOOD_PER_SECOND = 2.8;
 /**
  * The ocean's own clocks, as [shortest, longest] seconds. They never look at the
  * colony: luck is part of natural selection.
@@ -25,7 +25,7 @@ const FIRST_FOOD: Span = [20, 45];
 const NEW_FOOD_GAP: Span = [40, 130];
 /** How long a food keeps coming, and how long it then stays away. */
 const FOOD_STAY: Span = [90, 260];
-const FOOD_AWAY: Span = [25, 80];
+const FOOD_AWAY: Span = [20, 60];
 /** The ocean carries this many foods at once, so losing one matters. */
 const MOST_FOODS = 5;
 const FIRST_TIDE: Span = [100, 200];
@@ -36,8 +36,10 @@ const TIDE_TURN = 12;
 const FIRST_VISIT: Span = [70, 150];
 const VISIT_GAP: Span = [25, 110];
 const VISIT_STAY: Span = [25, 60];
-const CURRENT = 10;
-export const FOOD_LIFE = 40;
+/** Mostly faster than a blob, or colonies would queue along the edge where food comes in. */
+const DRIFT: Span = [35, 60];
+/** How far, in radians, a piece can stray from the direction its kind is heading. */
+const STRAY: Span = [-0.3, 0.3];
 const BLOB_SPEED = 32;
 const BLOB_SIGHT = 170;
 const DIGEST = 1.5;
@@ -50,25 +52,28 @@ const POISON_DIGEST = 6;
 const PREDATOR_SPEED = 52;
 const PREDATOR_SIGHT = 300;
 const PREDATOR_DIGEST = 5;
-const PREDATOR_ENERGY = 6;
-const PREDATOR_UPKEEP = 0.22;
-/** Below this energy a predator stops being picky about colour. */
-const PREDATOR_HUNGRY = 3;
+/** Chances of a predator having one, two or three colours are these shares of the list. */
+const PREDATOR_COLORS = [1, 1, 1, 2, 2, 3];
 const START_BLOBS = 5;
+const START_FOOD = 85;
 
 export const FOOD_RADIUS = 9;
 export const PREDATOR_RADIUS = 46;
+/** Clear of the edge, tail and all. */
+const PREDATOR_GONE = PREDATOR_RADIUS * 2;
 export const PUFF_SECONDS = 0.7;
 
 export type FoodKind = { color: Color; shape: Shape };
 export type Food = FoodKind & {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
+  /** Fixed tilt, which also decides how early it turns in a tide. */
   spin: number;
-  age: number;
 };
-/** A food the ocean has had at least once. `here` while it is drifting in. */
-export type Stock = FoodKind & { here: boolean; until: number };
+/** A food the ocean has had at least once. `here` while more keeps coming, from one side. */
+export type Stock = FoodKind & { here: boolean; until: number; heading: number };
 /** For a while, everything of one colour or one shape is poison. */
 export type Tide = { trait: Color | Shape; from: number; until: number };
 export type Blob = {
@@ -87,11 +92,10 @@ export type Predator = {
   x: number;
   y: number;
   heading: number;
-  /** The colour it goes for first. */
-  color: Color;
-  energy: number;
+  /** The only colours it eats. */
+  colors: Color[];
   digesting: number;
-  from: number;
+  /** When it stops hunting and heads for the nearest edge. */
   until: number;
 };
 export type Puff = { x: number; y: number; age: number; kind: "poison" | "death" | "birth" };
@@ -201,12 +205,35 @@ export function addBlob(world: World, x: number, y: number, form: Body): Blob {
   return blob;
 }
 
-/** Food wells up anywhere, so nobody has to queue at the edge of an open ocean. */
-function addFood(world: World, { color, shape }: FoodKind, age = 0) {
+/** How far off screen something must be to be out of sight. */
+const outside = ({ x, y }: { x: number; y: number }, by: number) =>
+  x < -by || y < -by || x > WIDTH + by || y > HEIGHT + by;
+
+/** A point just past the edge, spread so that a drift this way covers the whole ocean evenly. */
+function entry(rng: Rng, heading: number, by: number) {
+  const dx = Math.cos(heading);
+  const dy = Math.sin(heading);
+  const sides = Math.abs(dx) * HEIGHT;
+  return rng() * (sides + Math.abs(dy) * WIDTH) < sides
+    ? { x: dx > 0 ? -by : WIDTH + by, y: rng() * HEIGHT }
+    : { x: rng() * WIDTH, y: dy > 0 ? -by : HEIGHT + by };
+}
+
+/** Food drifts in past one edge and out past another. It never just appears. */
+function addFood(world: World, { color, shape, heading }: Stock) {
   const { rng } = world;
-  const x = rng() * WIDTH;
-  const y = rng() * HEIGHT;
-  world.food.push({ x, y, color, shape, age, spin: rng() * Math.PI * 2 });
+  const way = heading + between(rng, STRAY);
+  const speed = between(rng, DRIFT);
+  const food: Food = {
+    ...entry(rng, way, FOOD_RADIUS * 2),
+    vx: Math.cos(way) * speed,
+    vy: Math.sin(way) * speed,
+    color,
+    shape,
+    spin: rng() * Math.PI * 2,
+  };
+  world.food.push(food);
+  return food;
 }
 
 const has = (kind: FoodKind, trait: Color | Shape) => kind.color === trait || kind.shape === trait;
@@ -234,6 +261,7 @@ function chance(world: World) {
       ? !others.some((f) => !(world.tide && has(f, world.tide.trait)))
       : others.length < MOST_FOODS;
     food.until = time + between(luck, food.here ? FOOD_STAY : FOOD_AWAY);
+    food.heading = luck() * Math.PI * 2;
   }
 
   if (time >= next.food) {
@@ -247,7 +275,12 @@ function chance(world: World) {
     );
     const kind = menu.filter((f) => f.here).length < MOST_FOODS && pick(luck, options);
     if (kind) {
-      menu.push({ ...kind, here: true, until: time + between(luck, FOOD_STAY) });
+      menu.push({
+        ...kind,
+        here: true,
+        until: time + between(luck, FOOD_STAY),
+        heading: luck() * Math.PI * 2,
+      });
       world.menuChanged = time;
       world.offers.clear();
     }
@@ -265,17 +298,17 @@ function chance(world: World) {
     next.tide = until + between(luck, TIDE_GAP);
   }
 
-  world.predators = world.predators.filter((hunter) => time < hunter.until);
   if (time >= next.visit) {
     next.visit = time + between(luck, VISIT_GAP);
+    const heading = luck() * Math.PI * 2;
+    const colors = [...COLORS];
+    const count = pick(luck, PREDATOR_COLORS)!;
+    while (colors.length > count) colors.splice(Math.floor(luck() * colors.length), 1);
     world.predators.push({
-      x: luck() * WIDTH,
-      y: luck() * HEIGHT,
-      heading: luck() * Math.PI * 2,
-      color: pick(luck, [...COLORS])!,
-      energy: PREDATOR_ENERGY,
-      digesting: PREDATOR_DIGEST,
-      from: time,
+      ...entry(luck, heading, PREDATOR_GONE),
+      heading,
+      colors,
+      digesting: 0,
       until: time + between(luck, VISIT_STAY),
     });
   }
@@ -290,7 +323,15 @@ export function newWorld(rng: Rng): World {
     nextId: 1,
     blobs: [],
     food: [],
-    menu: [{ color: "red", shape: "triangle", here: true, until: between(luck, FOOD_STAY) }],
+    menu: [
+      {
+        color: "red",
+        shape: "triangle",
+        here: true,
+        until: between(luck, FOOD_STAY),
+        heading: luck() * Math.PI * 2,
+      },
+    ],
     menuChanged: 0,
     tide: null,
     predators: [],
@@ -302,8 +343,9 @@ export function newWorld(rng: Rng): World {
     puffs: [],
     offers: new Map(),
   };
-  for (let i = 0; i < FOOD_PER_SECOND * FOOD_LIFE; i++)
-    addFood(world, world.menu[0]!, rng() * FOOD_LIFE);
+  // The game opens on an ocean that has been drifting for a while already.
+  for (let i = 0; i < START_FOOD; i++)
+    Object.assign(addFood(world, world.menu[0]!), { x: rng() * WIDTH, y: rng() * HEIGHT });
   for (let i = 0; i < START_BLOBS; i++)
     addBlob(world, 380 + i * 60, HEIGHT * 0.4, { colors: ["red"], sockets: ["triangle"] });
   return world;
@@ -360,6 +402,8 @@ function pushApart(blobs: Blob[]) {
       const b = blobs[j]!;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
+      // Most pairs are nowhere near touching, and exact distances are slow.
+      if (Math.abs(dx) > 60 || Math.abs(dy) > 60) continue;
       const gap = radiusOf(a) + radiusOf(b) + 4;
       const distance = Math.hypot(dx, dy);
       if (distance >= gap || distance === 0) continue;
@@ -377,9 +421,10 @@ function feed(world: World, blob: Blob, dt: number) {
   const open = (shape: Shape) =>
     blob.body.sockets.findIndex((s, i) => s === shape && !blob.mouths[i]!.left);
   // Blobs can't tell poison from food. You can.
+  const hungry = blob.mouths.some((mouth) => !mouth.left);
   const target = nearest(
     blob,
-    world.food,
+    hungry ? world.food : [],
     BLOB_SIGHT,
     (food) => open(food.shape) >= 0 && eats(blob.body, food),
   );
@@ -419,24 +464,34 @@ function reproduce(world: World, blob: Blob) {
 }
 
 function hunt(world: World, hunter: Predator, dt: number) {
-  hunter.energy -= PREDATOR_UPKEEP * dt;
   hunter.digesting = Math.max(0, hunter.digesting - dt);
-  const alive = (blob: Blob) => blob.energy > 0;
-  const favourite = (blob: Blob) => alive(blob) && blob.body.colors.includes(hunter.color);
+  const { x, y } = hunter;
+  let target: { x: number; y: number } | undefined;
   let prey: Blob | undefined;
-  if (!hunter.digesting) {
-    prey = nearest(hunter, world.blobs, PREDATOR_SIGHT, favourite);
-    if (!prey && hunter.energy < PREDATOR_HUNGRY)
-      prey = nearest(hunter, world.blobs, PREDATOR_SIGHT, alive);
+  if (world.time >= hunter.until) {
+    // Done: straight out past whichever edge is nearest.
+    const exits = [
+      { away: x, x: -WIDTH, y },
+      { away: WIDTH - x, x: WIDTH * 2, y },
+      { away: y, x, y: -HEIGHT },
+      { away: HEIGHT - y, x, y: HEIGHT * 2 },
+    ];
+    target = exits.reduce((a, b) => (b.away < a.away ? b : a));
+  } else {
+    if (!hunter.digesting)
+      prey = nearest(
+        hunter,
+        world.blobs,
+        PREDATOR_SIGHT,
+        (blob) => blob.energy > 0 && blob.body.colors.some((c) => hunter.colors.includes(c)),
+      );
+    target =
+      prey ?? (outside(hunter, -PREDATOR_RADIUS) ? { x: WIDTH / 2, y: HEIGHT / 2 } : undefined);
   }
-  swim(world, hunter, prey, PREDATOR_SPEED, PREDATOR_RADIUS, dt);
+  swim(world, hunter, target, PREDATOR_SPEED, -PREDATOR_GONE * 2, dt);
   if (!prey || Math.hypot(prey.x - hunter.x, prey.y - hunter.y) > PREDATOR_RADIUS) return;
   prey.energy = 0;
   hunter.digesting = PREDATOR_DIGEST;
-  hunter.energy = Math.min(
-    PREDATOR_ENERGY,
-    hunter.energy + (prey.body.colors.includes(hunter.color) ? 1 : 0.5),
-  );
 }
 
 /** ponytail: every blob scans all food, fine for a few hundred of each; add a grid beyond that. */
@@ -444,10 +499,10 @@ export function step(world: World, dt: number) {
   const { rng } = world;
   world.time += dt;
   for (const food of world.food) {
-    food.y += CURRENT * dt;
-    food.age += dt;
+    food.x += food.vx * dt;
+    food.y += food.vy * dt;
   }
-  world.food = world.food.filter((food) => food.age < FOOD_LIFE && food.y < HEIGHT + FOOD_RADIUS);
+  world.food = world.food.filter((food) => !outside(food, FOOD_RADIUS * 2.5));
   chance(world);
   for (const kind of world.menu)
     if (kind.here && rng() < FOOD_PER_SECOND * dt) addFood(world, kind);
@@ -455,6 +510,9 @@ export function step(world: World, dt: number) {
   for (const blob of world.blobs) feed(world, blob, dt);
   pushApart(world.blobs);
   for (const hunter of world.predators) hunt(world, hunter, dt);
+  world.predators = world.predators.filter(
+    (hunter) => world.time < hunter.until || !outside(hunter, PREDATOR_GONE),
+  );
 
   const dead = world.blobs.filter((blob) => blob.energy <= 0);
   world.blobs = world.blobs.filter((blob) => blob.energy > 0);
