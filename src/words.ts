@@ -1,0 +1,61 @@
+import type { Body, World } from "./sim";
+
+/** One for each step of the opening, in the order the ocean brings them. */
+export const HINTS = [
+  "Blobs eat food that matches their color and the shape of their receptor. A full blob splits in two.",
+  "A new shape! Your blobs can't eat it yet. Tap a blob to change it.",
+  "Spiky food is poison! Your blobs will eat it unless they have cilia.",
+  "A new color! A blob can have more than one color. With two, it can grow a second receptor.",
+  "A predator! It only eats blobs that share one of its colors.",
+];
+
+/** How many of the hints this ocean has given cause for. */
+export const hintsDue = ({ menu, metPoison, metPredator }: World) =>
+  1 + Number(menu.length > 1) + Number(metPoison) + Number(menu.length > 2) + Number(metPredator);
+
+const list = new Intl.ListFormat("en-US");
+export const and = (items: string[]) => list.format(items);
+
+export type Caption = { title: string; detail: string };
+
+/** What a body one mutation away gains and what it costs. */
+export function caption(from: Body, to: Body): Caption {
+  if (to.tails > from.tails) {
+    // Tails only save a blob that can see what it is swimming from.
+    const escape = to.tails === 1 ? "Still slower than predators." : "Outswims predators.";
+    const gain =
+      to.tails === 1
+        ? "A tail that burns energy for speed."
+        : "Much faster, but burns more energy.";
+    return {
+      title: to.tails === 1 ? "Flagellum" : "Two flagella",
+      detail: `${gain} ${to.aware ? escape : "Needs eyespots to flee."}`,
+    };
+  }
+  if (to.tails < from.tails)
+    return {
+      title: to.tails ? "Back to one flagellum" : "No flagellum",
+      detail: "Slower, but burns less energy.",
+    };
+  if (to.aware !== from.aware)
+    return to.aware
+      ? { title: "Eyespots", detail: "Flees predators, but can't eat while fleeing." }
+      : { title: "No eyespots", detail: "Won't see predators, but never stops to flee." };
+  if (to.wary !== from.wary)
+    return to.wary
+      ? { title: "Cilia", detail: "Tiny hairs that sense poison, but burn more energy near it." }
+      : { title: "No cilia", detail: "Eats poison again, but burns less energy." };
+
+  const added = <T>(more: T[], fewer: T[]) => more.find((trait) => !fewer.includes(trait));
+  const color = added(to.colors, from.colors);
+  const shape = added(to.sockets, from.sockets);
+  const lost =
+    added(from.colors, to.colors) ??
+    (added(from.sockets, to.sockets) && `${added(from.sockets, to.sockets)}s`);
+  // Names the whole food, since a new color is no use without a socket to match.
+  const food = `${color ?? and(to.colors)} ${and((shape ? [shape] : to.sockets).map((s) => `${s}s`))}`;
+  if (!color && !shape)
+    return { title: `Stops eating ${lost}`, detail: "Needs less food to live." };
+  if (lost) return { title: `Eats ${food}`, detail: `No longer eats ${lost}.` };
+  return { title: `Also eats ${food}`, detail: "Needs more food to live." };
+}

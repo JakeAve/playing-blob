@@ -6,7 +6,7 @@ export type Shape = (typeof SHAPES)[number];
 export const COLORS = ["red", "blue", "yellow"] as const;
 export type Color = (typeof COLORS)[number];
 /**
- * Eats anything whose colour is one of `colors` and whose shape is one of `sockets`.
+ * Eats anything whose color is one of `colors` and whose shape is one of `sockets`.
  * Tails make it faster. An aware one senses predators coming, a wary one senses poison.
  */
 export type Body = {
@@ -30,29 +30,39 @@ const FOOD_PER_SECOND = 2.8;
  * The ocean's own clocks, as [shortest, longest] seconds. They never look at the
  * colony: luck is part of natural selection.
  */
-const FIRST_FOOD: Span = [20, 45];
+const FIRST_FOOD: Span = [20, 35];
 const NEW_FOOD_GAP: Span = [40, 130];
 /** How long a food keeps coming, and how long it then stays away. */
 const FOOD_STAY: Span = [90, 260];
 const FOOD_AWAY: Span = [20, 60];
 /** The ocean carries this many foods at once, so losing one matters. */
 const MOST_FOODS = 5;
-const FIRST_TIDE: Span = [100, 200];
 const TIDE_GAP: Span = [50, 160];
 const TIDE_STAY: Span = [15, 40];
-const FIRST_VISIT: Span = [70, 150];
 const VISIT_GAP: Span = [25, 110];
 const VISIT_STAY: Span = [25, 60];
 /** Now and then all food thins out at once, to this share of the usual. */
 const FAMINE_FOOD = 0.15;
-const FIRST_FAMINE: Span = [150, 260];
 const FAMINE_GAP: Span = [110, 260];
 const FAMINE_STAY: Span = [25, 55];
-/** And now and then a pack comes in together, all after the same one or two colours. */
+/** And now and then a pack comes in together, all after the same one or two colors. */
 const SWARM_SIZE = [4, 5, 6, 7];
-const FIRST_SWARM: Span = [170, 300];
 const SWARM_GAP: Span = [110, 260];
 const SWARM_STAY: Span = [18, 32];
+/**
+ * The opening brings in one new thing at a time: a shape, poison, a color, then a lone
+ * predator. Each sets the clock for the one after it, so the order never changes. The
+ * predator starts every other clock.
+ */
+const SHAPE_TO_TIDE: Span = [30, 45];
+const FIRST_TIDE_STAY: Span = [15, 20];
+const TIDE_TO_COLOR: Span = [15, 30];
+const COLOR_TO_VISIT: Span = [45, 70];
+const FIRST_VISIT_STAY: Span = [20, 30];
+/** After that first predator: how soon each food stops, and the first famine and swarm come. */
+const VISIT_TO_FOOD_STOP: Span = [10, 150];
+const VISIT_TO_FAMINE: Span = [40, 150];
+const VISIT_TO_SWARM: Span = [60, 190];
 /** How fast a wave of food crosses the ocean. Each wave has its own pace. */
 const PACE: Span = [20, 95];
 /** Until tails are on offer, so a fast wave can't starve a colony with no answer to it. */
@@ -72,7 +82,7 @@ const PART_UPKEEP = 0.002;
 const TAIL_EFFORT = 0.025;
 /** ...and more for awareness while it is rippling at a predator. */
 const ALARM_EFFORT = 0.04;
-/** ...and more for whiskers while they bristle at poison. */
+/** ...and more for cilia while they bristle at poison. */
 const BRISTLE_EFFORT = 0.01;
 /** How close a predator gets before an aware blob notices. */
 const AWARE = 230;
@@ -89,7 +99,7 @@ const POISON_DIGEST = 6;
 const PREDATOR_SPEED = 52;
 const PREDATOR_SIGHT = 300;
 const PREDATOR_DIGEST = 3.5;
-/** Chances of a predator having one, two or three colours are these shares of the list. */
+/** Chances of a predator having one, two or three colors are these shares of the list. */
 const PREDATOR_COLORS = [1, 1, 1, 2, 2, 3];
 const START_BLOBS = 5;
 /** Seconds between population counts. A species that comes and goes in between is missed. */
@@ -114,7 +124,7 @@ export type Food = FoodKind & {
 };
 /** A food the ocean has had at least once. `here` while more keeps coming, from one side. */
 export type Stock = FoodKind & { here: boolean; until: number; heading: number; pace: number };
-/** For a while, everything of one colour or one shape drifts in as poison. */
+/** For a while, everything of one color or one shape drifts in as poison. */
 export type Tide = { trait: Color | Shape; until: number };
 export type Blob = {
   id: number;
@@ -136,7 +146,7 @@ export type Predator = {
   x: number;
   y: number;
   heading: number;
-  /** The only colours it eats. */
+  /** The only colors it eats. */
   colors: Color[];
   digesting: number;
   /** When it stops hunting and heads for the nearest edge. */
@@ -206,9 +216,9 @@ export const radiusOf = (blob: Blob) =>
   19 + 9 * Math.max(0, Math.min(1, blob.energy / fullAt(blob.body)));
 
 /**
- * Every body one mutation away, using only what has been seen in the ocean: colours and
- * shapes from food, tails and awareness from predators, whiskers from poison.
- * Extra colours come first: a second socket needs a body with at least two colours.
+ * Every body one mutation away, using only what has been seen in the ocean: colors and
+ * shapes from food, tails and awareness from predators, cilia from poison.
+ * Extra colors come first: a second socket needs a body with at least two colors.
  */
 export function mutations(
   body: Body,
@@ -332,9 +342,9 @@ const has = (kind: FoodKind, trait: Color | Shape) => kind.color === trait || ki
 const between = (rng: Rng, [low, high]: Span) => low + rng() * (high - low);
 const pick = <T>(rng: Rng, items: T[]): T | undefined => items[Math.floor(rng() * items.length)];
 
-/** How long a wave of food lasts, which way it drifts and how fast. */
+/** How long a wave of food lasts, which way it drifts and how fast. None stops during the opening. */
 const wave = ({ luck, time, metPredator }: Pick<World, "luck" | "time" | "metPredator">) => ({
-  until: time + between(luck, FOOD_STAY),
+  until: metPredator ? time + between(luck, FOOD_STAY) : Infinity,
   heading: luck() * Math.PI * 2,
   pace: between(luck, metPredator ? PACE : EARLY_PACE),
 });
@@ -359,16 +369,24 @@ function chance(world: World) {
   if (time >= next.food) {
     next.food = time + between(luck, NEW_FOOD_GAP);
     // Always one step from a food already seen, so a single mutation reaches it.
-    // The first newcomer is a new colour.
+    // The first newcomer is a new shape, the second a new color.
     const options = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape }))).filter(
       (kind) =>
         !menu.some((f) => f.color === kind.color && f.shape === kind.shape) &&
-        menu.some((f) => f.shape === kind.shape || (menu.length > 1 && f.color === kind.color)),
+        menu.some(
+          (f) =>
+            (menu.length > 1 && f.shape === kind.shape) ||
+            (menu.length !== 2 && f.color === kind.color),
+        ),
     );
     const kind = menu.filter((f) => f.here).length < MOST_FOODS && pick(luck, options);
     if (kind) {
       menu.push({ ...kind, here: true, ...wave(world) });
       world.menuChanged = time;
+      if (menu.length === 2) {
+        next.food = Infinity;
+        next.tide = time + between(luck, SHAPE_TO_TIDE);
+      } else if (menu.length === 3) next.visit = time + between(luck, COLOR_TO_VISIT);
       world.offers.clear();
     }
   }
@@ -380,15 +398,17 @@ function chance(world: World) {
       (trait) => here.some((f) => has(f, trait)) && here.some((f) => !has(f, trait)),
     );
     const trait = pick(luck, traits);
-    const until = time + between(luck, TIDE_STAY);
+    const until = time + between(luck, world.metPoison ? TIDE_STAY : FIRST_TIDE_STAY);
+    next.tide = until + between(luck, TIDE_GAP);
     if (trait) {
       world.tide = { trait, until };
       if (!world.metPoison) {
         world.metPoison = true;
         world.offers.clear();
+        next.food = until + between(luck, TIDE_TO_COLOR);
+        next.tide = Infinity;
       }
     }
-    next.tide = until + between(luck, TIDE_GAP);
   }
 
   if (time >= next.famine) {
@@ -398,23 +418,37 @@ function chance(world: World) {
 
   if (time >= next.visit) {
     next.visit = time + between(luck, VISIT_GAP);
-    if (!world.metPredator) {
+    if (world.metPredator) sendPredators(world, 1, pick(luck, PREDATOR_COLORS)!, VISIT_STAY);
+    else {
       world.metPredator = true;
       world.offers.clear();
+      // A gentle one: a short stay, and one color that is already about.
+      const seen = COLORS.filter((color) => menu.some((food) => food.color === color));
+      sendPredators(world, 1, 1, FIRST_VISIT_STAY, seen);
+      // The opening is over. From here on, everything runs on its own clock.
+      for (const food of menu) food.until = time + between(luck, VISIT_TO_FOOD_STOP);
+      next.tide = time + between(luck, TIDE_GAP);
+      next.famine = time + between(luck, VISIT_TO_FAMINE);
+      next.swarm = time + between(luck, VISIT_TO_SWARM);
     }
-    sendPredators(world, 1, pick(luck, PREDATOR_COLORS)!, VISIT_STAY);
   }
   if (time >= next.swarm) {
     next.swarm = time + between(luck, SWARM_GAP);
-    // Never all three colours, so there is always a way to be safe from a swarm.
+    // Never all three colors, so there is always a way to be safe from a swarm.
     sendPredators(world, pick(luck, SWARM_SIZE)!, pick(luck, [1, 1, 2])!, SWARM_STAY);
   }
 }
 
-/** A lone predator or a pack: same colours, same side, same time to leave. */
-function sendPredators({ luck, time, predators }: World, size: number, count: number, stay: Span) {
+/** A lone predator or a pack: same colors, same side, same time to leave. */
+function sendPredators(
+  { luck, time, predators }: World,
+  size: number,
+  count: number,
+  stay: Span,
+  from: readonly Color[] = COLORS,
+) {
   const heading = luck() * Math.PI * 2;
-  const colors = [...COLORS];
+  const colors = [...from];
   while (colors.length > count) colors.splice(Math.floor(luck() * colors.length), 1);
   const until = time + between(luck, stay);
   for (let i = 0; i < size; i++)
@@ -451,10 +485,10 @@ export function newWorld(rng: Rng): World {
     metPoison: false,
     next: {
       food: between(luck, FIRST_FOOD),
-      tide: between(luck, FIRST_TIDE),
-      visit: between(luck, FIRST_VISIT),
-      famine: between(luck, FIRST_FAMINE),
-      swarm: between(luck, FIRST_SWARM),
+      tide: Infinity,
+      visit: Infinity,
+      famine: Infinity,
+      swarm: Infinity,
     },
     famineUntil: 0,
     puffs: [],

@@ -15,6 +15,7 @@
     type Body,
     type World,
   } from "./sim";
+  import { HINTS, and, caption, hintsDue } from "./words";
 
   const STEP = 1 / 30;
   const SPEEDS = [1, 3];
@@ -28,6 +29,12 @@
   let most = $state(0);
   let offers = $state.raw<Body[]>([]);
   let chosen = $state.raw<{ id: number; body: Body; waiting: Body | null } | null>(null);
+
+  /** Hints are for a first game, so how many have been read outlives the page. */
+  const HINTS_READ = "playing-blob-hints-read";
+  let read = $state(savedRead());
+  let due = $state(1);
+  const hint = $derived(due > read ? HINTS[due - 1] : undefined);
 
   /** A new food has just turned up. */
   let arrival = $state(false);
@@ -43,7 +50,29 @@
   let viewport: HTMLDivElement;
   let restartButton = $state<HTMLButtonElement>();
 
+  // Browsers that block storage throw here. The hints then just come back next time.
+  function savedRead() {
+    try {
+      return Number(localStorage.getItem(HINTS_READ)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function markRead(count: number) {
+    if (count <= read) return;
+    read = count;
+    try {
+      localStorage.setItem(HINTS_READ, String(count));
+    } catch {
+      // Remembered until the page closes.
+    }
+  }
+
   function snapshot() {
+    due = hintsDue(world);
+    // A new hint takes the place of the one before it.
+    markRead(due - 1);
     const found = new Map<string, { key: string; body: Body; count: number }>();
     for (const { body } of world.blobs) {
       const key = kindOf(body);
@@ -164,14 +193,14 @@
 
   const portrait = (body: Body) => (canvas: HTMLCanvasElement) => drawPortrait(canvas, body);
 
-  /** What it looks like, never what it does: finding that out is the game. */
+  /** What it looks like, for those who can't see the portrait. */
   function describe({ colors, sockets, tails, aware, wary }: Body) {
     return [
-      `${colors.join(" and ")} body`,
-      `${sockets.join(" and ")} ${sockets.length === 1 ? "socket" : "sockets"}`,
-      ...(tails ? [tails === 1 ? "one tail" : `${tails} tails`] : []),
-      ...(aware ? ["aware"] : []),
-      ...(wary ? ["whiskers"] : []),
+      `${and(colors)} body`,
+      `${and(sockets)} ${sockets.length === 1 ? "receptor" : "receptors"}`,
+      ...(tails ? [tails === 1 ? "one flagellum" : `${tails} flagella`] : []),
+      ...(aware ? ["eyespots"] : []),
+      ...(wary ? ["cilia"] : []),
     ].join(", ");
   }
 </script>
@@ -194,22 +223,36 @@
     </div>
   </header>
 
-  <!-- Focusable so it can be scrolled by keyboard; the same blobs are buttons in the panel below. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="viewport" role="region" aria-label="The ocean" tabindex="0" bind:this={viewport}>
-    <canvas {@attach live} onclick={tapOcean}></canvas>
+  <div class="ocean">
+    <!-- Focusable so it can be scrolled by keyboard; the same blobs are buttons in the panel below. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="viewport" role="region" aria-label="The ocean" tabindex="0" bind:this={viewport}>
+      <canvas {@attach live} onclick={tapOcean}></canvas>
+    </div>
+    <div class={["hint", hint && population && "showing"]}>
+      <p role="status">{population ? hint : ""}</p>
+      {#if hint && population}
+        <button
+          type="button"
+          onclick={() => {
+            markRead(due);
+            viewport.focus();
+          }}>Got it</button
+        >
+      {/if}
+    </div>
   </div>
 
   <div class="panel">
     {#if !population}
       <section>
-        <h2>Nothing is left</h2>
-        <p class="muted">The most you had alive was {number.format(most)}.</p>
+        <h2>Your blobs died out</h2>
+        <p class="muted">You had {number.format(most)} alive at your peak.</p>
         <button type="button" bind:this={restartButton} onclick={restart}>Start a new ocean</button>
       </section>
     {:else}
       <section aria-labelledby="kinds">
-        <h2 id="kinds">Your kinds</h2>
+        <h2 id="kinds">Your species</h2>
         <div class="row">
           {#each kinds as kind (kind.key)}
             <button
@@ -227,12 +270,12 @@
       </section>
 
       <section aria-labelledby="change">
-        <h2 id="change">{!chosen ? "Evolve" : chosen.waiting ? "Will change when it's full" : "Change this one into"}</h2>
+        <h2 id="change">{!chosen ? "Evolve" : chosen.waiting ? "Will change when it's full" : "Evolve this blob into"}</h2>
         <p role="status">
-          {lost ? "That kind has died out. " : ""}{arrival ? "Something new is drifting in." : ""}
+          {lost ? "That species died out. " : ""}{arrival ? "New food is drifting in." : ""}
         </p>
         {#if !chosen}
-          <p class="muted">Tap a blob. When it's full it will change instead of splitting.</p>
+          <p class="muted">Tap a blob to evolve it. When it's full, it will change instead of splitting.</p>
         {:else if chosen.waiting}
           <div class="row">
             <div class="portrait" role="img" aria-label={describe(chosen.waiting)}>
@@ -240,17 +283,14 @@
             </div>
           </div>
         {:else if !offers.length}
-          <p class="muted">Nothing to change into yet. Let them grow.</p>
+          <p class="muted">Nothing to evolve into yet. Let your blobs grow.</p>
         {:else}
           <div class="row">
-            {#each offers as offer (kindOf(offer))}
-              <button
-                type="button"
-                class="portrait"
-                aria-label={describe(offer)}
-                onclick={() => change(offer)}
-              >
-                <canvas {@attach portrait(offer)}></canvas>
+            <!-- The body part comes last, and is the one to notice, so show it first. -->
+            {#each offers.toReversed().map((body) => ({ body, ...caption(chosen!.body, body) })) as offer (kindOf(offer.body))}
+              <button type="button" class="portrait offer" onclick={() => change(offer.body)}>
+                <canvas {@attach portrait(offer.body)}></canvas>
+                <span><strong>{offer.title}</strong><span class="muted">{offer.detail}</span></span>
               </button>
             {/each}
           </div>
@@ -315,8 +355,32 @@
     gap: var(--space-2);
     margin-inline-start: auto;
   }
+  .ocean {
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
   .viewport {
     overflow: auto hidden;
+  }
+  .hint {
+    position: absolute;
+    inset-block-start: var(--space-3);
+    inset-inline: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-inline-size: max-content;
+    margin-inline: auto;
+  }
+  .hint.showing {
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .hint > button {
+    flex: none;
   }
   .viewport > canvas {
     display: block;
@@ -377,12 +441,25 @@
     inline-size: var(--size-portrait);
     block-size: var(--size-portrait);
   }
+  .offer {
+    inline-size: var(--size-offer);
+    font-size: var(--text-sm);
+    line-height: var(--leading-tight);
+    text-align: start;
+  }
+  .offer canvas {
+    flex: none;
+  }
+  .offer span > * {
+    display: block;
+  }
   section > button {
     margin-block-start: var(--space-3);
   }
   @media (min-width: 48rem) {
     .panel {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      /* Room for all four offers. */
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     }
     .viewport {
       display: grid;

@@ -54,7 +54,7 @@
     return d;
   }
 
-  // Colour goes by order of appearance and so never changes. Past eight, dashes tell repeats apart.
+  // Color goes by order of appearance and so never changes. Past eight, dashes tell repeats apart.
   // ponytail: line styles repeat after 24 species; picking one in the table still singles it out.
   const species = $derived(
     [...world.species].map(([id, body], i) => {
@@ -131,7 +131,7 @@
     max={history.length - 1}
     value={at}
     oninput={(event) => (picked = event.currentTarget.valueAsNumber)}
-    aria-label="Moment to read"
+    aria-label="Time"
     aria-valuetext={clock(history[at]!.time)}
   />
 
@@ -141,7 +141,7 @@
         <tr>
           <th scope="col">Species</th>
           <th scope="col">At {clock(history[at]!.time)}</th>
-          <th scope="col">Most</th>
+          <th scope="col">Peak</th>
         </tr>
       </thead>
       <tbody>

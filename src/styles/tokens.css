@@ -21,7 +21,8 @@
   --size-portrait: 3.5rem;
   --size-chart: min(16rem, 40dvh);
   --size-dialog: 56rem;
-  --size-panel: 15.5rem;
+  --size-offer: 12rem;
+  --size-panel: 16rem;
   /* Header plus panel: what the ocean has to leave room for on wide screens. */
   --size-chrome: calc(var(--size-panel) + 4rem);
 
@@ -56,7 +57,7 @@
   --color-puff-poison: #4dff62;
   --color-puff-death: #8aa0a8;
 
-  /* Chart lines, checked for colour blindness in this order against --color-bg. */
+  /* Chart lines, checked for color blindness in this order against --color-bg. */
   --color-line-1: #338ced;
   --color-line-2: #e76624;
   --color-line-3: #00a888;

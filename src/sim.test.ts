@@ -35,7 +35,7 @@ const MENU: FoodKind[] = [
   { color: "blue", shape: "triangle" },
   { color: "blue", shape: "circle" },
 ];
-test("only a match of both colour and shape gets in", () => {
+test("only a match of both color and shape gets in", () => {
   expect(eats(RED_TRIANGLE, { color: "red", shape: "triangle" })).toBe(true);
   expect(eats(RED_TRIANGLE, { color: "blue", shape: "triangle" })).toBe(false);
   expect(eats(RED_TRIANGLE, { color: "red", shape: "circle" })).toBe(false);
@@ -57,7 +57,7 @@ test("smooth feeds and spiky hurts", () => {
   expect(energyAfter(true)).toBeLessThan(2);
 });
 
-test("mutations: nothing until a second food, then colours, then shapes", () => {
+test("mutations: nothing until a second food, then colors, then shapes", () => {
   const kinds = (body: Body, menu: FoodKind[]) => mutations(body, menu, UNMET).map(kindOf).sort();
   expect(kinds(RED_TRIANGLE, MENU.slice(0, 1))).toEqual([]);
   expect(kinds(RED_TRIANGLE, MENU.slice(0, 2))).toEqual(
@@ -92,7 +92,7 @@ test("a change outlives the blob it was given to", () => {
   expect(world.blobs.filter((b) => b.change)).toHaveLength(1);
 });
 
-test("a predator eats every colour it wears, and never any other", () => {
+test("a predator eats every color it wears, and never any other", () => {
   const left = (colors: Color[]) => {
     const world = newWorld(seeded(1));
     world.food = [];
@@ -222,7 +222,7 @@ test("seeing a predator helps, and seeing it with fast tails helps most", () => 
   expect(eaten({ ...RED_TRIANGLE, tails: 2 })).toBeGreaterThan(slow);
 });
 
-test("an aware blob only fears predators that eat its colours", () => {
+test("an aware blob only fears predators that eat its colors", () => {
   const scared = (colors: Color[]) => {
     const world = newWorld(seeded(1));
     world.blobs = [];
@@ -235,7 +235,7 @@ test("an aware blob only fears predators that eat its colours", () => {
   expect(scared(["yellow"])).toBe(false);
 });
 
-test("whiskers are offered once poison has been about", () => {
+test("cilia are offered once poison has been about", () => {
   const offered = (metPoison: boolean) =>
     mutations(RED_TRIANGLE, MENU, { ...UNMET, metPoison }).filter((next) => next.wary).length;
   expect(offered(false)).toBe(0);
@@ -250,7 +250,7 @@ test("whiskers are offered once poison has been about", () => {
   expect(world.metPoison).toBe(true);
 });
 
-test("whiskers bristle at poison it would eat, and it takes the food instead", () => {
+test("cilia bristle at poison it would eat, and it takes the food instead", () => {
   const meet = (body: Body, color: Color = "red") => {
     const world = newWorld(seeded(1));
     world.next = quiet();
@@ -359,7 +359,7 @@ test("a famine thins all food, and it recovers", () => {
   expect(after).toBeGreaterThan(usual! * 0.6);
 });
 
-test("a swarm comes in one pack, and always leaves some colour safe", () => {
+test("a swarm comes in one pack, and always leaves some color safe", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const world = newWorld(seeded(seed));
     world.next = { ...quiet(), swarm: 1 };

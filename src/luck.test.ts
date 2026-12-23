@@ -62,8 +62,6 @@ test("foods, tides and predators come and go", { timeout: 60_000 }, () => {
     };
     const { world } = play(seed, 9, undefined, watch);
     expect(world.menu[0]).toMatchObject({ color: "red", shape: "triangle" });
-    expect(world.menu[1]?.shape).toBe("triangle");
-    expect(world.menu[1]?.color).not.toBe("red");
   }
   expect(hopeless).toBe(0);
   for (const count of [left, returned, tides, visits]) expect(count).toBeGreaterThan(SEEDS.length);
