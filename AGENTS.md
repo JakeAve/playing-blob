@@ -7,6 +7,7 @@
 - `src/*.svelte`: one part of the screen each. `src/App.svelte` only connects them.
 - `src/sound.ts` and `src/music.ts`: making the noise. `src/mixer.svelte.ts`: which of it is on.
 - `src/save.ts`: what the browser remembers between visits.
+- `src/session.ts`: which game a tab plays, and keeping it saved.
 - `src/snapshot.ts`: turning an ocean into plain JSON and back.
 - `src/styles/tokens.css`: every color, size and duration used in styles. `src/styles/base.css`:
   the few styles every part shares, like `.button`.
