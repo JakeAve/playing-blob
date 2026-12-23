@@ -1,0 +1,280 @@
+// An ocean as plain JSON and back, for saves and links. What comes in may be damaged or
+// hostile, so every value is checked on the way: reading throws rather than guesses.
+
+import {
+  addBlob,
+  bodyOf,
+  COLORS,
+  kindOf,
+  living,
+  newWorld,
+  record,
+  SHAPES,
+  type Census,
+  type Color,
+  type Shape,
+  type World,
+} from "./sim";
+
+/** Goes up only when old data can't be read any more. New fields get defaults instead. */
+const VERSION = 1;
+
+/** More than any real ocean holds. */
+const MOST_BLOBS = 1000;
+const MOST_FOOD = 3000;
+const MOST_PREDATORS = 50;
+const MOST_LISTED = 1000;
+const FOOD_KINDS = COLORS.length * SHAPES.length;
+const LONGEST_SIDE = 1e5;
+/** Past this, a clock is too coarse to notice a step. */
+const LARGEST = 1e9;
+
+/** A long history is saved as the busiest census in each of this many stretches of time. */
+const STRETCHES = 300;
+
+/** A time, or null for never: JSON has no Infinity. */
+type Clock = number | null;
+
+export type Packed = {
+  v: number;
+  width: number;
+  height: number;
+  time: number;
+  /** x, y, heading, species, energy, the species it will change to. */
+  blobs: [number, number, number, string, number, string | null][];
+  /** x, y, vx, vy, color, shape, poison. */
+  food: [number, number, number, number, Color, Shape, boolean][];
+  /** color, shape, here, until, heading, pace. */
+  menu: [Color, Shape, boolean, Clock, number, number][];
+  menuChanged: number;
+  tide: [Color | Shape, number] | null;
+  /** x, y, heading, colors, digesting, until. */
+  predators: [number, number, number, Color[], number, number][];
+  metPredator: boolean;
+  metPoison: boolean;
+  next: Record<keyof World["next"], Clock>;
+  famineUntil: number;
+  /** For living species only. */
+  offers: [string, string[]][];
+};
+
+export type Saved = {
+  v: number;
+  /** When it was last played, in milliseconds since 1970. */
+  played: number;
+  world: Packed;
+  /** In order of first appearance, which decides their colors in History. */
+  species: string[];
+  /** time, then how many of each species. */
+  history: [number, [string, number][]][];
+};
+
+/** To a tenth, for places and speeds. */
+const tenth = (value: number) => Math.round(value * 10) / 10;
+/** To a hundredth, for times, angles and energy. */
+const fine = (value: number) => Math.round(value * 100) / 100;
+const clock = (time: number): Clock => (time === Infinity ? null : fine(time));
+
+export function pack(world: World): Packed {
+  const { next, tide, offers } = world;
+  return {
+    v: VERSION,
+    width: tenth(world.width),
+    height: tenth(world.height),
+    time: fine(world.time),
+    blobs: world.blobs.map(({ x, y, heading, body, energy, change }) => [
+      tenth(x),
+      tenth(y),
+      fine(heading),
+      kindOf(body),
+      fine(energy),
+      change && kindOf(change),
+    ]),
+    food: world.food.map(({ x, y, vx, vy, color, shape, poison }) => [
+      tenth(x),
+      tenth(y),
+      tenth(vx),
+      tenth(vy),
+      color,
+      shape,
+      poison,
+    ]),
+    menu: world.menu.map(({ color, shape, here, until, heading, pace }) => [
+      color,
+      shape,
+      here,
+      clock(until),
+      fine(heading),
+      tenth(pace),
+    ]),
+    menuChanged: fine(world.menuChanged),
+    tide: tide && [tide.trait, fine(tide.until)],
+    predators: world.predators.map(({ x, y, heading, colors, digesting, until }) => [
+      tenth(x),
+      tenth(y),
+      fine(heading),
+      [...colors],
+      fine(digesting),
+      fine(until),
+    ]),
+    metPredator: world.metPredator,
+    metPoison: world.metPoison,
+    next: {
+      food: clock(next.food),
+      tide: clock(next.tide),
+      visit: clock(next.visit),
+      famine: clock(next.famine),
+      swarm: clock(next.swarm),
+    },
+    famineUntil: fine(world.famineUntil),
+    offers: living(world).flatMap(({ id }) => {
+      const bodies = offers.get(id);
+      return bodies ? [[id, bodies.map(kindOf)] satisfies [string, string[]]] : [];
+    }),
+  };
+}
+
+function number(value: unknown, low = -LARGEST, high = LARGEST): number {
+  if (typeof value !== "number" || !(value >= low && value <= high))
+    throw new Error(`Not a number that fits: ${String(value)}`);
+  return value;
+}
+const time = (value: Clock) => (value === null ? Infinity : number(value));
+function flag(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error(`Not true or false: ${String(value)}`);
+  return value;
+}
+function oneOf<T>(known: readonly T[], value: T): T {
+  if (!known.includes(value)) throw new Error(`Unknown trait: ${String(value)}`);
+  return value;
+}
+function list<T>(value: T[], most: number): T[] {
+  if (!Array.isArray(value) || value.length > most) throw new Error("Not a list that fits");
+  return value;
+}
+function checkVersion({ v }: { v: number }) {
+  if (v !== VERSION) throw new Error(`Can't read version ${String(v)}`);
+}
+
+export function unpack(data: unknown): World {
+  // Only a claim about its shape: everything taken from it below is checked.
+  const packed = data as Packed;
+  checkVersion(packed);
+  const { tide, next } = packed;
+  const size = {
+    width: number(packed.width, 1, LONGEST_SIDE),
+    height: number(packed.height, 1, LONGEST_SIDE),
+  };
+  const world: World = {
+    ...newWorld(Math.random, size),
+    time: number(packed.time, 0),
+    nextId: 1,
+    blobs: [],
+    food: list(packed.food, MOST_FOOD).map(([x, y, vx, vy, color, shape, poison]) => ({
+      x: number(x),
+      y: number(y),
+      vx: number(vx),
+      vy: number(vy),
+      color: oneOf(COLORS, color),
+      shape: oneOf(SHAPES, shape),
+      spin: Math.random() * Math.PI * 2,
+      poison: flag(poison),
+    })),
+    menu: list(packed.menu, FOOD_KINDS).map(([color, shape, here, until, heading, pace]) => ({
+      color: oneOf(COLORS, color),
+      shape: oneOf(SHAPES, shape),
+      here: flag(here),
+      until: time(until),
+      heading: number(heading),
+      pace: number(pace, 0),
+    })),
+    menuChanged: number(packed.menuChanged),
+    tide:
+      tide === null
+        ? null
+        : { trait: oneOf([...COLORS, ...SHAPES], tide[0]), until: number(tide[1]) },
+    predators: list(packed.predators, MOST_PREDATORS).map(
+      ([x, y, heading, colors, digesting, until]) => ({
+        x: number(x),
+        y: number(y),
+        heading: number(heading),
+        colors: list(colors, COLORS.length).map((color) => oneOf(COLORS, color)),
+        digesting: number(digesting),
+        until: number(until),
+      }),
+    ),
+    metPredator: flag(packed.metPredator),
+    metPoison: flag(packed.metPoison),
+    next: {
+      food: time(next.food),
+      tide: time(next.tide),
+      visit: time(next.visit),
+      famine: time(next.famine),
+      swarm: time(next.swarm),
+    },
+    famineUntil: number(packed.famineUntil),
+    offers: new Map(
+      list(packed.offers, MOST_LISTED).map(([kind, kinds]) => [
+        kindOf(bodyOf(kind)),
+        list(kinds, MOST_LISTED).map(bodyOf),
+      ]),
+    ),
+    species: new Map(),
+    history: [],
+  };
+  for (const [x, y, heading, kind, energy, change] of list(packed.blobs, MOST_BLOBS))
+    Object.assign(addBlob(world, number(x), number(y), bodyOf(kind)), {
+      heading: number(heading),
+      energy: number(energy),
+      change: change === null ? null : bodyOf(change),
+    });
+  record(world);
+  return world;
+}
+
+/** The first and last census, and the busiest of each stretch between. */
+function thin(history: Census[]): Census[] {
+  if (history.length <= STRETCHES) return history;
+  const first = history[0]!;
+  const last = history.at(-1)!;
+  const busiest = new Map<number, Census>();
+  for (const census of history.slice(1, -1)) {
+    const along = (census.time - first.time) / (last.time - first.time);
+    const stretch = Math.floor(along * STRETCHES);
+    if (census.total > (busiest.get(stretch)?.total ?? -1)) busiest.set(stretch, census);
+  }
+  return [first, ...busiest.values(), last];
+}
+
+export function toSave(world: World): Saved {
+  return {
+    v: VERSION,
+    played: Date.now(),
+    world: pack(world),
+    species: [...world.species.keys()],
+    history: thin(world.history).map(({ time, counts }) => [fine(time), [...counts]]),
+  };
+}
+
+export function fromSave(data: unknown): World {
+  const saved = data as Saved;
+  checkVersion(saved);
+  const world = unpack(saved.world);
+  const species = new Map(list(saved.species, MOST_LISTED).map((kind) => [kind, bodyOf(kind)]));
+  let earliest = 0;
+  const history = list(saved.history, MOST_LISTED).map(([at, kinds]): Census => {
+    const counts = new Map<string, number>();
+    let total = 0;
+    for (const [kind, count] of list(kinds, MOST_LISTED)) {
+      if (!species.has(kind)) throw new Error(`Not in the species list: ${String(kind)}`);
+      counts.set(kind, number(count, 1));
+      total += count;
+    }
+    earliest = number(at, earliest, world.time);
+    return { time: earliest, total, counts };
+  });
+  // Nothing is counted after a census that found nobody.
+  if (!history.length || (world.blobs.length && !history.at(-1)!.total))
+    throw new Error("History doesn't fit the ocean");
+  return Object.assign(world, { species, history });
+}
