@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test, vi } from "vite-plus/test";
 import { play } from "./play";
 import { bodyOf, orderChange, type World } from "./sim";
-import { hasOwnOcean, openGame, saveGame } from "./session";
+import { hasOwnOcean, openGame, saveGame, stopSaving } from "./session";
 import { fromSave, toSave } from "./snapshot";
 
 const KEY = "playing-blob-game-";
@@ -227,4 +227,11 @@ test("a full disk costs the oldest other game, once", () => {
   saveGame(current, world);
   expect(left()).toEqual([newer, current]);
   expect(stored(current).world.time).toBe(5);
+});
+
+// Last, because there is no way back.
+test("a page restored from the browser's memory saves nothing as it reloads", () => {
+  stopSaving();
+  saveGame("late", play(1, 0).world);
+  expect(Object.keys(storage)).toEqual([]);
 });

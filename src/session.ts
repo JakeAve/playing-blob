@@ -82,7 +82,12 @@ export async function openGame(
 /** What moves when there is something new to save. A paused player can still order changes. */
 const progress = ({ world: { time, blobs } }: Saved) => JSON.stringify([time, blobs]);
 
+let retired = false;
+/** For a page that is about to reload: what it holds may be older than what is saved. */
+export const stopSaving = () => (retired = true);
+
 export function saveGame(id: string, world: World) {
+  if (retired) return;
   const next = toSave(world);
   // Compared with what is stored, so a game that another tab evicted is written again.
   const stored = load(GAME + id) as Saved | null;
