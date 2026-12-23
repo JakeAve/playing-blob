@@ -21,12 +21,12 @@ export type Rng = () => number;
 
 type Span = readonly [number, number];
 
-/** The usual ocean. A phone's is as big, but shaped like its screen. */
+/** Every ocean is as big as this one, but shaped like the window it's in. */
 export const WIDTH = 2000;
 export const HEIGHT = 900;
 export type Size = { width: number; height: number };
 
-/** An ocean the shape of a screen, always stored long side across, however the screen is held. */
+/** An ocean the shape of a window, always stored long side across, however a phone is held. */
 export function sizeFor(across: number, down: number): Size {
   const ratio = Math.max(across, down) / Math.min(across, down);
   const height = Math.sqrt((WIDTH * HEIGHT) / ratio);
@@ -533,7 +533,7 @@ export function newWorld(
   return world;
 }
 
-/** Stretches the ocean, and everything in it, to a new shape: a turned phone, or a browser bar. */
+/** Stretches the ocean, and everything in it, to a new shape: a turned phone, or a resized window. */
 export function resize(world: World, { width, height }: Size) {
   const across = width / world.width;
   const down = height / world.height;

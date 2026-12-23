@@ -3,8 +3,8 @@ import type { Size } from "./sim";
 type Point = { x: number; y: number };
 
 /**
- * How the ocean sits on a screen this big. Oceans are stored long side across, so a phone
- * held upright shows them turned a quarter, and turning it never touches the game.
+ * How the ocean sits on a screen this big. Oceans are stored long side across, so a window
+ * taller than it is wide shows them turned a quarter, and turning a phone never touches the game.
  */
 export function viewOf(across: number, down: number, world: Size) {
   const upright = down > across;

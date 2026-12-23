@@ -1,7 +1,7 @@
 /*
- * Breakpoints (literal rem in @media):
- *   phone    (width < 48rem) or (height < 30rem): the ocean fills the screen. Also PHONE in App.svelte.
- *   sideways (height < 30rem): a phone on its side. Also with (width < 45rem): a small one
+ * Built for a phone held upright. Breakpoints (literal rem in @media) only add to that:
+ *   wide  (width >= 35rem): a phone on its side, a tablet, a desktop. Below 45rem, smaller pictures.
+ *   short (height < 30rem): a phone on its side
  */
 /* One theme on purpose: it is always dark under the sea. */
 :root {
@@ -11,7 +11,6 @@
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.625rem;
-  --text-2xl: 2.5rem;
   --weight-bold: 650;
   --leading-tight: 1.15;
   --leading-normal: 1.5;
@@ -28,7 +27,6 @@
   --edge-bottom: max(var(--space-3), env(safe-area-inset-bottom));
 
   --size-target: 2.75rem;
-  --size-portrait: 3.5rem;
   --size-portrait-chip: 1.75rem;
   --size-chip: 3rem;
   --size-species: 3.25rem;
@@ -38,11 +36,9 @@
   --size-menu-wide: 35rem;
   --size-panel-low: 32rem;
   --size-chart: min(16rem, 40dvh);
-  --size-dialog: 56rem;
-  --size-offer: 12rem;
-  --size-panel: 9rem;
-  /* Header plus panel: what the ocean has to leave room for on wide screens. */
-  --size-chrome: calc(var(--size-panel) + 5.5rem);
+  /* How wide the panel and History get once there is room to spare. */
+  --size-panel: min(56rem, 100vw - 2 * var(--edge-side));
+  --size-history: 40rem;
 
   --radius-md: 0.75rem;
   --radius-lg: 1.625rem;

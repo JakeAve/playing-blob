@@ -10,9 +10,10 @@
   let {
     stop = $bindable(),
     height = $bindable(0),
+    width = $bindable(0),
     low,
     rest,
-  }: { stop: Stop; height?: number; low: Snippet; rest: Snippet } = $props();
+  }: { stop: Stop; height?: number; width?: number; low: Snippet; rest: Snippet } = $props();
 
   /** The strip left showing when hidden, and how far a finger may wander in a tap, in pixels. */
   const STRIP = 24;
@@ -103,6 +104,7 @@
   class={["sheet", { ready: ready && drag === null, dragging: drag !== null }]}
   style:--showing="{y}px"
   bind:offsetHeight={height}
+  bind:offsetWidth={width}
   onpointerdown={press}
   {@attach settle}
 >
@@ -122,15 +124,13 @@
 
 <style>
   .sheet {
-    --open: calc(100% - 2 * var(--inset));
-    --inset: 0rem;
     position: absolute;
     inset-block-start: 100%;
     inset-inline: 0;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    inline-size: var(--open);
+    inline-size: 100%;
     max-block-size: calc(100% - var(--edge-top) - var(--size-target));
     margin-inline: auto;
     border: var(--border-width) solid var(--color-border);
@@ -212,16 +212,17 @@
       translate var(--duration-base) var(--ease-out),
       inline-size var(--duration-base) var(--ease-out);
   }
-  @media (height < 30rem) {
+  @media (width >= 35rem) {
     .sheet {
-      --inset: var(--edge-side);
+      inline-size: var(--size-panel);
     }
+    /* Open, it's as wide as the choices need. Otherwise it keeps out of the way. */
     .sheet:not([data-stop="open"]) {
-      inline-size: min(var(--open), var(--size-panel-low));
+      inline-size: min(var(--size-panel), var(--size-panel-low));
     }
     /* Keeps its open width while the sheet is narrow, so its height, and the stops, hold still. */
     .rest > div {
-      inline-size: calc(100vw - 2 * var(--edge-side) - 2 * var(--space-3) - 2 * var(--border-width));
+      inline-size: calc(var(--size-panel) - 2 * var(--space-3) - 2 * var(--border-width));
     }
   }
   @media (prefers-reduced-motion: reduce) {
