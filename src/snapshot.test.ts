@@ -1,0 +1,210 @@
+import { expect, test } from "vite-plus/test";
+import saveV1 from "./fixtures/save-v1.json";
+import { adapt, play } from "./play";
+import { bodyOf, COLORS, kindOf, living, SHAPES, step, type World } from "./sim";
+import { fromSave, pack, toSave, unpack } from "./snapshot";
+import { STEP } from "./tuning";
+
+const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+const highest = ({ history }: World) => Math.max(...history.map(({ total }) => total));
+
+/** Everything a snapshot promises to keep, one value per line. */
+function kept(world: World) {
+  const { width, height, time, menu, menuChanged, tide, predators } = world;
+  const { metPredator, metPoison, next, famineUntil } = world;
+  const all = {
+    width,
+    height,
+    time,
+    menu,
+    menuChanged,
+    tide,
+    predators,
+    metPredator,
+    metPoison,
+    next,
+    famineUntil,
+    blobs: world.blobs.map(({ x, y, heading, body, energy, change, generation, line }) => {
+      return {
+        generation,
+        line,
+        x,
+        y,
+        heading,
+        body,
+        energy,
+        change,
+      };
+    }),
+    food: world.food.map(({ x, y, vx, vy, color, shape, poison }) => {
+      return {
+        x,
+        y,
+        vx,
+        vy,
+        color,
+        shape,
+        poison,
+      };
+    }),
+    offers: living(world).map(({ id }) => [id, world.offers.get(id) ?? null]),
+  };
+  const values: [string, unknown][] = [];
+  const walk = (path: string, value: unknown) => {
+    if (value === null || typeof value !== "object") return void values.push([path, value]);
+    if (Array.isArray(value)) values.push([`${path}.length`, value.length]);
+    for (const [key, inner] of Object.entries(value)) walk(`${path}.${key}`, inner);
+  };
+  walk("world", all);
+  return values;
+}
+
+function expectSame(copy: World, world: World) {
+  const before = kept(world);
+  const after = kept(copy);
+  expect(after.map(([path]) => path)).toEqual(before.map(([path]) => path));
+  const wrong = before.filter(([, value], i) => {
+    const other = after[i]![1];
+    if (value === other) return false;
+    return !(
+      typeof value === "number" &&
+      typeof other === "number" &&
+      Math.abs(value - other) < 0.051
+    );
+  });
+  expect(wrong).toEqual([]);
+}
+
+test("a game comes back as it was, at any age and in any trouble", { timeout: 60_000 }, () => {
+  const waiting = new Map<string, (world: World) => boolean>([
+    ["the start", () => true],
+    ["three minutes", ({ time }) => time >= 180],
+    ["a tide", ({ tide }) => !!tide],
+    ["a famine", ({ time, famineUntil }) => time < famineUntil],
+    ["predators", ({ predators }) => predators.length > 0],
+    ["a pending change", ({ blobs }) => blobs.some(({ change }) => change)],
+  ]);
+  const { world } = play(4, 30, adapt, (now) => {
+    for (const [name, arrived] of waiting) {
+      if (!arrived(now)) continue;
+      waiting.delete(name);
+      expectSame(unpack(json(pack(now))), now);
+    }
+  });
+  expect([...waiting.keys()]).toEqual([]);
+  expect(world.blobs.length).toBeGreaterThan(0);
+
+  const length = world.history.length;
+  const saved = toSave(world);
+  expect(world.history.length).toBe(length);
+  expect(saved.history.length).toBeLessThanOrEqual(302);
+  const copy = fromSave(json(saved));
+  expectSame(copy, world);
+  expect([...copy.species]).toEqual([...world.species]);
+
+  const again = fromSave(json(toSave(copy)));
+  for (const { history } of [copy, again]) {
+    for (const at of [0, -1]) {
+      const { time, ...census } = world.history.at(at)!;
+      expect(history.at(at)).toMatchObject(census);
+      expect(history.at(at)!.time).toBeCloseTo(time, 1);
+    }
+  }
+  expect(highest(copy)).toBe(highest(world));
+  expect(highest(again)).toBe(highest(world));
+
+  for (let i = 0; i < 60 / STEP; i++) step(copy, STEP);
+  expect(copy.time).toBeCloseTo(world.time + 60, 1);
+  expect(kept(copy).filter(([, value]) => Number.isNaN(value))).toEqual([]);
+});
+
+test("a new game's clocks that never come due survive, and a link has one census", () => {
+  const { world } = play(1, 0);
+  expect(world.next.famine).toBe(Infinity);
+  const copy = unpack(json(pack(world)));
+  expect(copy.next).toMatchObject({ tide: Infinity, visit: Infinity, famine: Infinity });
+  expect(copy.menu[0]!.until).toBe(Infinity);
+  expect(copy.tide).toBeNull();
+  expect(copy.history).toEqual([{ time: 0, total: 5, counts: new Map([["R-T", 5]]) }]);
+  expect(copy).toMatchObject({ puffs: [], cues: [], nextId: 6 });
+});
+
+// The file is a real save from version 1. Never remake it: it stands for the saves people have.
+test("a save from version 1 still opens", () => {
+  const world = fromSave(saveV1);
+  expect(world).toMatchObject({
+    time: 260.03,
+    tide: { trait: "triangle", until: 284.73 },
+    famineUntil: 293.56,
+    next: { food: 273.28, tide: 411.71, visit: 300.91, famine: 538.28, swarm: 385.29 },
+  });
+  expect([...world.species.keys()]).toEqual(["R-T", "R-C", "R-C-W", "Y-T", "RY-T", "RY-TC"]);
+  expect(world.blobs.length).toBe(145);
+  expect(world.blobs.filter(({ change }) => change).length).toBe(2);
+  expect(world.food.length).toBe(75);
+  expect(world.predators.length).toBe(8);
+  expect(world.predators[0]!.colors).toEqual(["blue", "yellow"]);
+  expect(world.history.length).toBe(253);
+});
+
+test("a species id spells out its body", () => {
+  const some = <T>(all: readonly T[]) =>
+    Array.from({ length: 2 ** all.length - 1 }, (_, n) =>
+      all.filter((__, i) => (n + 1) & (1 << i)),
+    );
+  for (const colors of some(COLORS))
+    for (const sockets of some(SHAPES))
+      for (const tails of [0, 1, 2])
+        for (const aware of [false, true])
+          for (const wary of [false, true]) {
+            const body = { colors, sockets, tails, aware, wary };
+            expect(bodyOf(kindOf(body))).toEqual(body);
+          }
+  for (const kind of ["", "-", "R", "R-", "-T", "BR-T", "RR-T", "X-T", "R-T-", "R-T-0", "R-T-3"])
+    expect(() => bodyOf(kind), kind).toThrow();
+});
+
+test("damaged saves are refused", () => {
+  type Damage = (save: any) => void;
+  const damages: Damage[] = [
+    (save) => (save.v = 2),
+    (save) => (save.world.v = 2),
+    (save) => delete save.v,
+    (save) => delete save.world,
+    (save) => delete save.world.blobs,
+    (save) => delete save.world.tide,
+    (save) => delete save.world.next.food,
+    (save) => delete save.world.menu[0][3],
+    (save) => (save.world.time = null),
+    (save) => (save.world.width = 0),
+    (save) => (save.world.height = 1e300),
+    (save) => (save.world.blobs[0][0] = "12"),
+    (save) => (save.world.blobs[0][3] = "R-X"),
+    (save) => (save.world.blobs[0][5] = "nobody"),
+    (save) => (save.world.blobs[0].length = 5),
+    (save) => (save.world.food[0][2] = Infinity),
+    (save) => (save.world.food[0][3] = NaN),
+    (save) => (save.world.food[0][4] = "green"),
+    (save) => (save.world.food[0][6] = 1),
+    (save) => (save.world.tide = ["green", 9]),
+    (save) => (save.world.predators = [[1, 1, 0, ["green"], 0, 9]]),
+    (save) => (save.world.offers = [["R-T", ["R-X"]]]),
+    (save) => (save.world.blobs = Array(5001).fill(save.world.blobs[0])),
+    (save) => (save.world.food = Array(10001).fill(save.world.food[0])),
+    (save) => (save.world.predators = Array(51).fill([1, 1, 0, ["red"], 0, 9])),
+    (save) => (save.world.menu = Array(10).fill(save.world.menu[0])),
+    (save) => (save.species = []),
+    (save) => (save.history = []),
+    (save) => (save.history[0][0] = 1e6),
+    (save) => save.history.at(-1).splice(1, 1, []),
+  ];
+  for (const damage of damages) {
+    const save = structuredClone(saveV1);
+    damage(save);
+    expect(() => fromSave(save), String(damage)).toThrow();
+  }
+  for (const data of [null, undefined, 1, "save", [], {}]) {
+    expect(() => fromSave(data)).toThrow();
+    expect(() => unpack(data)).toThrow();
+  }
+});
