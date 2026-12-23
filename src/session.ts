@@ -79,8 +79,12 @@ export async function openGame(
   return open(id, copy ?? newWorld(Math.random), copy ? "resumed" : "new");
 }
 
-/** What moves when there is something new to save. A paused player can still order changes. */
-const progress = ({ world: { time, blobs } }: Saved) => JSON.stringify([time, blobs]);
+/**
+ * What differs when there is something new to save. A paused player can still order changes, and a
+ * restart keeps the time at zero but not the headings. Not places: a resized window moves those.
+ */
+const progress = ({ world: { time, blobs } }: Saved) =>
+  JSON.stringify([time, blobs.map(([, , heading, , , change]) => [heading, change])]);
 
 let retired = false;
 /** For a page that is about to reload: what it holds may be older than what is saved. */

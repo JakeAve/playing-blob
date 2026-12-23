@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test, vi } from "vite-plus/test";
 import { play } from "./play";
-import { bodyOf, orderChange, type World } from "./sim";
+import { bodyOf, orderChange, resize, type World } from "./sim";
 import { hasOwnOcean, openGame, saveGame, stopSaving } from "./session";
 import { fromSave, toSave } from "./snapshot";
 
@@ -174,6 +174,9 @@ test("only a change is written: time, or a change ordered while paused", () => {
   saveGame("a", world);
   saveGame("a", world);
   saveGame("a", fromSave(stored("a")));
+  // A resized window moves everything, but nothing has happened.
+  resize(world, { width: world.width * 2, height: world.height });
+  saveGame("a", world);
   expect(write).toHaveBeenCalledTimes(1);
   orderChange(world, world.blobs[0]!.id, bodyOf("RB-T"));
   saveGame("a", world);
