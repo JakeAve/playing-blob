@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import { drawOcean, drawPortrait } from "./draw";
   import History from "./History.svelte";
+  import { speakers, type Sound } from "./sound";
   import {
     HEIGHT,
     WIDTH,
@@ -20,6 +21,8 @@
   const STEP = 1 / 30;
   const SPEEDS = [1, 3];
   const number = new Intl.NumberFormat("en");
+  const SOUND_OFF = "playing-blob-sound-off";
+  const sounds = speakers();
 
   // The world changes every frame, so it stays a plain object. The panel reads
   // this snapshot, taken a few times a second.
@@ -50,6 +53,35 @@
   let viewport: HTMLDivElement;
   let restartButton = $state<HTMLButtonElement>();
 
+  let muted = $state(savedMute());
+
+  function savedMute() {
+    try {
+      return localStorage.getItem(SOUND_OFF) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleSound() {
+    muted = !muted;
+    try {
+      localStorage.setItem(SOUND_OFF, String(muted));
+    } catch {
+      // Remembered until the page closes.
+    }
+    wake();
+  }
+
+  function hear(sound: Sound) {
+    if (!muted) sounds.add(sound);
+  }
+
+  // Browsers only allow sound once the player has tapped or pressed a key.
+  function wake() {
+    if (!muted) sounds.wake();
+  }
+
   // Browsers that block storage throw here. The hints then just come back next time.
   function savedRead() {
     try {
@@ -70,7 +102,9 @@
   }
 
   function snapshot() {
-    due = hintsDue(world);
+    const nowDue = hintsDue(world);
+    if (nowDue > due && nowDue > read) hear("hint");
+    due = nowDue;
     // A new hint takes the place of the one before it.
     markRead(due - 1);
     const found = new Map<string, { key: string; body: Body; count: number }>();
@@ -85,7 +119,10 @@
     const before = population;
     population = world.blobs.length;
     most = Math.max(most, population);
-    if (before && !population) void tick().then(() => restartButton?.focus());
+    if (before && !population) {
+      hear("over");
+      void tick().then(() => restartButton?.focus());
+    }
 
     if (!chosen) return;
     const current = world.blobs.find((blob) => blob.id === chosen!.id);
@@ -95,6 +132,7 @@
     else {
       chosen = null;
       lost = true;
+      if (world.blobs.length) hear("lost");
     }
   }
 
@@ -116,6 +154,7 @@
   function chooseKind(key: string) {
     const blob = fullest(key);
     if (!blob) return;
+    hear("tap");
     show(blob);
     const x = (blob.x / WIDTH) * viewport.scrollWidth;
     if (x < viewport.scrollLeft || x > viewport.scrollLeft + viewport.clientWidth)
@@ -137,13 +176,16 @@
         reach = distance;
       }
     }
-    if (best) show(best);
-    else chosen = null;
+    if (best) {
+      hear("tap");
+      show(best);
+    } else chosen = null;
   }
 
   function change(next: Body) {
     if (!chosen || chosen.waiting) return;
     orderChange(world, chosen.id, next);
+    hear("tap");
     snapshot();
   }
 
@@ -169,7 +211,11 @@
       const elapsed = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (!paused && !reading) owed += elapsed * speed;
-      for (; owed >= STEP; owed -= STEP) step(world, STEP);
+      for (; owed >= STEP; owed -= STEP) {
+        step(world, STEP);
+        for (const cue of world.cues) hear(cue);
+      }
+      sounds.flush();
       sinceSnapshot += elapsed;
       if (sinceSnapshot > 0.25) {
         sinceSnapshot = 0;
@@ -205,6 +251,8 @@
   }
 </script>
 
+<svelte:window onpointerup={wake} onkeydown={wake} />
+
 <main>
   <header>
     <h1 class="sr-only">Playing Blob</h1>
@@ -220,6 +268,7 @@
       >
         Fast
       </button>
+      <button type="button" aria-pressed={!muted} onclick={toggleSound}>Sound</button>
     </div>
   </header>
 

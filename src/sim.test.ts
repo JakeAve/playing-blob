@@ -108,6 +108,24 @@ test("a predator eats every color it wears, and never any other", () => {
   expect(left(["red", "blue"])).toEqual([]);
 });
 
+test("each moment is heard once, and a blob that is eaten isn't also a death", () => {
+  const world = newWorld(seeded(1));
+  Object.assign(world, { food: [], next: quiet() });
+  const [prey, starves, splits, changes] = world.blobs;
+  world.blobs = [prey!, starves!, splits!, changes!];
+  Object.assign(prey!, { x: 1000, y: 450 });
+  for (const [i, blob] of [starves!, splits!, changes!].entries())
+    Object.assign(blob, { x: 100 + i * 100, y: 100, body: BLUE_TRIANGLE });
+  world.predators = [{ x: 1000, y: 450, heading: 0, colors: ["red"], digesting: 0, until: 60 }];
+  starves!.energy = 0;
+  splits!.energy = changes!.energy = fullAt(BLUE_TRIANGLE) + 1;
+  orderChange(world, changes!.id, RED_TRIANGLE);
+  step(world, 1 / 30);
+  expect(world.cues.sort()).toEqual(["death", "eaten", "evolved", "split"]);
+  step(world, 1 / 30);
+  expect(world.cues).toEqual([]);
+});
+
 test("food and predators only ever enter and leave past the edges", () => {
   const world = newWorld(seeded(2));
   world.blobs = []; // Nobody to eat the food, so drifting out is the only way to go.
