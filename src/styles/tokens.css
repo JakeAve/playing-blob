@@ -4,6 +4,7 @@
   color-scheme: dark;
 
   --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-2xl: 2.5rem;
   --weight-bold: 650;
@@ -18,6 +19,8 @@
 
   --size-target: 2.75rem;
   --size-portrait: 3.5rem;
+  --size-chart: min(16rem, 40dvh);
+  --size-dialog: 56rem;
   --size-panel: 15.5rem;
   /* Header plus panel: what the ocean has to leave room for on wide screens. */
   --size-chrome: calc(var(--size-panel) + 4rem);
@@ -52,6 +55,18 @@
   --color-puff-meal: #ffffff;
   --color-puff-poison: #4dff62;
   --color-puff-death: #8aa0a8;
+
+  /* Chart lines, checked for colour blindness in this order against --color-bg. */
+  --color-line-1: #338ced;
+  --color-line-2: #e76624;
+  --color-line-3: #00a888;
+  --color-line-4: #d28e05;
+  --color-line-5: #e24d8b;
+  --color-line-6: #0aac23;
+  --color-line-7: #9887ef;
+  --color-line-8: #eb6263;
+  --line-width: 2px;
+  --line-width-strong: 4px;
 }
 
 @media (min-width: 48rem) {

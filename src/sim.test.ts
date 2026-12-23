@@ -371,3 +371,35 @@ test("a swarm comes in one pack, and always leaves some colour safe", () => {
       expect([hunter.colors, hunter.until]).toEqual([first!.colors, first!.until]);
   }
 });
+
+test("a species that comes back after dying out keeps its id and its history", () => {
+  const world = newWorld(seeded(1));
+  world.next = quiet();
+  world.food = [];
+  world.menu = [];
+  world.blobs = [];
+  const second = () => {
+    for (let i = 0; i < 31; i++) step(world, 1 / 30);
+  };
+  const survivor = addBlob(world, 1500, 500, RED_TRIANGLE);
+  survivor.energy = 3.9;
+  const body = { ...RED_BLUE, tails: 2, aware: true, wary: true };
+  const first = addBlob(world, 500, 500, body);
+  second();
+  first.energy = 0;
+  second();
+  addBlob(world, 500, 500, structuredClone(body));
+  second();
+  expect(world.history.slice(1).map(({ counts }) => counts.get("RB-T-2AW") ?? 0)).toEqual([
+    1, 0, 1,
+  ]);
+  expect([...world.species.keys()]).toEqual(["R-T", "RB-T-2AW"]);
+  for (const { total, counts } of world.history)
+    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(total);
+
+  for (const blob of world.blobs) blob.energy = 0;
+  second();
+  second();
+  expect(world.history.length).toBe(5);
+  expect(world.history.at(-1)!.total).toBe(0);
+});

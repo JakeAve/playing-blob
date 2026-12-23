@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { drawOcean, drawPortrait } from "./draw";
+  import History from "./History.svelte";
   import {
     HEIGHT,
     WIDTH,
@@ -12,6 +13,7 @@
     step,
     type Blob,
     type Body,
+    type World,
   } from "./sim";
 
   const STEP = 1 / 30;
@@ -35,6 +37,8 @@
   // Everything here moves, so people who prefer less motion start paused.
   let paused = $state(matchMedia("(prefers-reduced-motion: reduce)").matches);
   let speed = $state(1);
+  /** The ocean whose history is on show. It holds still meanwhile. */
+  let reading = $state.raw<World | null>(null);
   let ocean: HTMLCanvasElement;
   let viewport: HTMLDivElement;
   let restartButton = $state<HTMLButtonElement>();
@@ -135,7 +139,7 @@
       // Capped, so returning to a background tab doesn't fast-forward the ocean.
       const elapsed = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!paused) owed += elapsed * speed;
+      if (!paused && !reading) owed += elapsed * speed;
       for (; owed >= STEP; owed -= STEP) step(world, STEP);
       sinceSnapshot += elapsed;
       if (sinceSnapshot > 0.25) {
@@ -178,6 +182,7 @@
     <p><strong class="population">{number.format(population)}</strong> alive</p>
     <p class="muted">Most so far: {number.format(most)}</p>
     <div class="controls">
+      <button type="button" onclick={() => (reading = world)}>History</button>
       <button type="button" onclick={() => (paused = !paused)}>{paused ? "Play" : "Pause"}</button>
       <button
         type="button"
@@ -254,6 +259,10 @@
     {/if}
   </div>
 </main>
+
+{#if reading}
+  <History world={reading} onclose={() => (reading = null)} />
+{/if}
 
 <style>
   :global(body) {
