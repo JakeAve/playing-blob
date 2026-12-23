@@ -4,7 +4,7 @@ import saveV1 from "./fixtures/save-v1.json";
 import { adapt, play } from "./play";
 import { bodyOf, COLORS, kindOf, living, SHAPES, step, type World } from "./sim";
 import { fromLink, fromSave, pack, toLink, toSave, unpack } from "./snapshot";
-import { STEP } from "./tuning";
+import { OFFERS_LAST, STEP } from "./tuning";
 
 const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 const highest = ({ history }: World) => Math.max(...history.map(({ total }) => total));
@@ -49,6 +49,10 @@ function kept(world: World) {
       };
     }),
     offers: living(world).map(({ id }) => [id, world.offers.get(id) ?? null]),
+    // Sorted, because only the times matter, not the order they were written in.
+    offered: [...world.offered]
+      .filter(([key]) => living(world).some(({ id }) => key.startsWith(`${id}>`)))
+      .sort(([a], [b]) => a.localeCompare(b)),
   };
   const values: [string, unknown][] = [];
   const walk = (path: string, value: unknown) => {
@@ -146,6 +150,9 @@ test("a save from version 1 still opens", () => {
   expect(world.predators.length).toBe(8);
   expect(world.predators[0]!.colors).toEqual(["blue", "yellow"]);
   expect(world.history.length).toBe(253);
+  // It was made before offers ran out, so each set gets a full turn from here.
+  expect(world.offers.size).toBeGreaterThan(0);
+  for (const { until } of world.offers.values()) expect(until).toBe(world.time + OFFERS_LAST);
 });
 
 test("a species id spells out its body", () => {
@@ -190,6 +197,7 @@ test("damaged saves are refused", () => {
     (save) => (save.world.tide = ["green", 9]),
     (save) => (save.world.predators = [[1, 1, 0, ["green"], 0, 9]]),
     (save) => (save.world.offers = [["R-T", ["R-X"]]]),
+    (save) => (save.world.offers = [["R-T", Array(5).fill("R-C")]]),
     (save) => (save.world.blobs = Array(5001).fill(save.world.blobs[0])),
     (save) => (save.world.food = Array(10001).fill(save.world.food[0])),
     (save) => (save.world.predators = Array(51).fill([1, 1, 0, ["red"], 0, 9])),
