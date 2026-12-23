@@ -1,6 +1,6 @@
 # Playing Blob
 
-![The words Playing Blob, with the B made of two stacked blobs, among blobs with tails and whiskers](public/og.png)
+![The words Playing Blob, with the B made of two stacked blobs, among blobs with flagella and cilia](public/og.png)
 
 An evolution game set in an open ocean. Your colony drifts, eats and splits on its
 own. You decide what it turns into.
@@ -12,7 +12,7 @@ costs. The rest is yours to work out.
 
 Luck is part of it. The ocean doesn't care how well you're doing.
 
-![A colony of 48 blobs of several kinds, with a predator among them](docs/gameplay.png)
+![A colony of 48 blobs of several species, with a predator among them](docs/gameplay.png)
 
 ## Play
 

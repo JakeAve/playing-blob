@@ -31,8 +31,8 @@
   let chosen = $state.raw<{ id: number; body: Body; waiting: Body | null } | null>(null);
 
   /** Hints are for a first game, so how many have been read outlives the page. */
-  const HINTS_READ = "hints-read";
-  let read = $state(Number(localStorage.getItem(HINTS_READ)) || 0);
+  const HINTS_READ = "playing-blob-hints-read";
+  let read = $state(savedRead());
   let due = $state(1);
   const hint = $derived(due > read ? HINTS[due - 1] : undefined);
 
@@ -50,10 +50,23 @@
   let viewport: HTMLDivElement;
   let restartButton = $state<HTMLButtonElement>();
 
+  // Browsers that block storage throw here. The hints then just come back next time.
+  function savedRead() {
+    try {
+      return Number(localStorage.getItem(HINTS_READ)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
   function markRead(count: number) {
     if (count <= read) return;
     read = count;
-    localStorage.setItem(HINTS_READ, String(count));
+    try {
+      localStorage.setItem(HINTS_READ, String(count));
+    } catch {
+      // Remembered until the page closes.
+    }
   }
 
   function snapshot() {
@@ -259,7 +272,7 @@
       <section aria-labelledby="change">
         <h2 id="change">{!chosen ? "Evolve" : chosen.waiting ? "Will change when it's full" : "Evolve this blob into"}</h2>
         <p role="status">
-          {lost ? "That species died out. " : ""}{arrival && !hint ? "New food is drifting in." : ""}
+          {lost ? "That species died out. " : ""}{arrival ? "New food is drifting in." : ""}
         </p>
         {#if !chosen}
           <p class="muted">Tap a blob to evolve it. When it's full, it will change instead of splitting.</p>
