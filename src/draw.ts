@@ -180,28 +180,20 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.arc(0, 0, r, from, from + slice);
     ctx.stroke();
   });
-  // Two eyes, just behind the front socket. Alarmed, they widen and look at the threat.
+  // Eyespots: a small core with a faint ring. Alarmed, it sends ripples at the threat.
   if (body.aware) {
     const alarmed = gaze !== undefined;
-    const size = r * (alarmed ? 0.3 : 0.25);
-    const look = alarmed ? gaze - heading : 0;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(r * 0.2, side * r * 0.36, size, 0, Math.PI * 2);
-      ctx.fillStyle = paint("select");
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(
-        r * 0.2 + Math.cos(look) * size * 0.4,
-        side * r * 0.36 + Math.sin(look) * size * 0.4,
-        size * 0.5,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fillStyle = paint("ink");
-      ctx.fill();
-    }
-    ctx.strokeStyle = paint("select");
+    ctx.fillStyle = ctx.strokeStyle = paint("select");
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (alarmed ? 0.25 : 0.21), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.globalAlpha *= 0.55;
+    ctx.lineWidth = r * 0.06;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
     for (let i = 0; alarmed && i < 3; i++) {
       // Each travels outwards, thinning and fading as it goes.
       const out = (time * 0.7 + i / 3) % 1;

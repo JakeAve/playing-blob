@@ -421,3 +421,21 @@ test("a species that comes back after dying out keeps its id and its history", (
   expect(world.history.length).toBe(5);
   expect(world.history.at(-1)!.total).toBe(0);
 });
+
+test("eyespots find food farther off", () => {
+  const found = (aware: boolean) => {
+    const world = newWorld(seeded(1));
+    world.next = quiet();
+    world.menu[0]!.here = false;
+    world.menu[0]!.until = Infinity;
+    world.blobs = [];
+    const blob = addBlob(world, 1000, 450, { ...RED_TRIANGLE, aware });
+    blob.heading = Math.PI;
+    const still = { shape: "triangle", color: "red", vx: 0, vy: 0, spin: 0 } as const;
+    world.food = [{ ...still, x: 1200, y: 450, poison: false }];
+    for (let i = 0; i < 10 * 30; i++) step(world, 1 / 30);
+    return !world.food.length;
+  };
+  expect(found(true)).toBe(true);
+  expect(found(false)).toBe(false);
+});

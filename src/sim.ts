@@ -7,7 +7,8 @@ export const COLORS = ["red", "blue", "yellow"] as const;
 export type Color = (typeof COLORS)[number];
 /**
  * Eats anything whose color is one of `colors` and whose shape is one of `sockets`.
- * Tails make it faster. An aware one senses predators coming, a wary one senses poison.
+ * Tails make it faster. An aware one senses predators coming and food from farther off, a wary
+ * one senses poison.
  */
 export type Body = {
   colors: Color[];
@@ -78,7 +79,7 @@ const TAIL = 0.45;
 const MAX_TAILS = 2;
 /** Parts burn energy every second, on top of a plain blob's 0.04: a little at rest... */
 const PART_UPKEEP = 0.002;
-/** ...more for each tail while chasing or fleeing... */
+/** ...more for each tail while fleeing, or chasing food within normal sight... */
 const TAIL_EFFORT = 0.025;
 /** ...and more for awareness while it is rippling at a predator. */
 const ALARM_EFFORT = 0.04;
@@ -89,6 +90,8 @@ const AWARE = 230;
 /** How close poison gets before a wary blob bristles. */
 export const WARY = 110;
 const BLOB_SIGHT = 170;
+/** How far off an aware blob finds food. */
+const EYE_SIGHT = 280;
 const DIGEST = 1.5;
 const BIRTH_ENERGY = 2;
 /** A changed blob keeps more than a newborn, so a new kind has time to find its food. */
@@ -633,7 +636,7 @@ function feed(world: World, blob: Blob, dt: number) {
   const target = nearest(
     blob,
     hungry ? world.food : [],
-    BLOB_SIGHT,
+    blob.body.aware ? EYE_SIGHT : BLOB_SIGHT,
     (food) => !(wary && food.poison) && open(food.shape) >= 0 && eats(blob.body, food),
   );
   // Aims slightly ahead of moving food. Any further ahead and colonies hold station at the edge.
@@ -642,7 +645,9 @@ function feed(world: World, blob: Blob, dt: number) {
   swim(world, blob, aim, speed, 30, blob.id, dt);
 
   if (!target) return;
-  blob.energy -= TAIL_EFFORT * blob.body.tails * dt;
+  // Food that only eyespots can find is swum to for free, or longer sight would starve the tailed.
+  if (Math.hypot(target.x - blob.x, target.y - blob.y) < BLOB_SIGHT)
+    blob.energy -= TAIL_EFFORT * blob.body.tails * dt;
   if (Math.hypot(target.x - blob.x, target.y - blob.y) > radiusOf(blob) + FOOD_RADIUS) return;
   const { poison } = target;
   blob.mouths[open(target.shape)] = {
