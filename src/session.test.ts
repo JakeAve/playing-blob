@@ -176,6 +176,7 @@ test("a friend's ocean from its very start is never taken for one's own", async 
   const { id, world } = await visit(`#m=${await link(0, null)}`);
   saveGame(id, world);
   expect(stored(id).history[0][0]).toBe(0.01);
+  expect(fromSave(stored(id)).history[0]!.time).toBe(0.01);
   expect(hasOwnOcean()).toBe(false);
 });
 
@@ -183,7 +184,7 @@ test("a bad, cut off or too new link is a bare visit that drops the hash", async
   const good = await link();
   await expect(fromLink(good)).resolves.toBeDefined();
   // Version 2, deflated.
-  const tooNew = "q1YqU7IyrAUA";
+  const tooNew = "q1YqU7Iy0lHKyy9JVbLKK83J0VFKyslPKlayio7VUUrLz0-BsAqKUlMSS_KLwBK1AA";
   for (const hash of ["#m=abc", "#m=", `#m=${good.slice(0, -20)}`, `#m=${tooNew}`]) {
     storage = new FakeStorage();
     vi.stubGlobal("localStorage", storage);
