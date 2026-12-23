@@ -3,12 +3,12 @@
 An evolution game set in an open ocean. Your colony drifts, eats and splits on its
 own. You decide what it turns into.
 
-There is no goal and no way to win, only a count of how many are alive. The game
-won't explain its rules either. Watch who eats, who doesn't and who gets eaten, and
-work them out.
+There is no goal and no way to win, only a count of how many are alive. The ocean opens
+gently, with one new thing at a time: a shape, poison, a color, then a predator. A short
+hint introduces each one in your first game, and every change says what it gains and
+costs. The rest is yours to work out.
 
-Luck is part of it. The ocean runs on its own clock and takes no notice of how well
-you are doing.
+Luck is part of it. The ocean doesn't care how well you're doing.
 
 ## Play
 
@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Tap a blob, then pick what it should become. It changes the next time it is full,
+Tap a blob, then pick what it should become. The next time it's full, it changes
 instead of splitting. If the whole colony dies out, you can start again in a new ocean.
 
 ## Work on it

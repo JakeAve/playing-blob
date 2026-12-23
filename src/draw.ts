@@ -16,7 +16,7 @@ import {
 
 type Paint = (name: string) => string;
 
-/** Reads colours from tokens.css, so the canvas has no literals of its own. */
+/** Reads colors from tokens.css, so the canvas has no literals of its own. */
 export function paintFrom(element: Element): Paint {
   const style = getComputedStyle(element);
   const cache = new Map<string, string>();
@@ -83,7 +83,7 @@ const SPIKES: Record<Shape, Path2D> = {
   square: spikes("square"),
 };
 
-/** Food is smooth and solid. Poison is spiky with a dark centre. */
+/** Food is smooth and solid. Poison is spiky with a dark center. */
 function drawFood(
   ctx: CanvasRenderingContext2D,
   paint: Paint,
@@ -142,7 +142,7 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.stroke();
   }
 
-  // Whiskers sense poison: short and still when calm, longer and trembling the nearer it is.
+  // Cilia sense poison: short and still when calm, longer and trembling the nearer it is.
   if (body.wary) {
     ctx.strokeStyle = paint("select");
     ctx.lineWidth = r * 0.08;
@@ -161,7 +161,7 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fillStyle = paint("membrane");
   ctx.fill();
-  // The filling: a hungry blob is a hollow one. Each colour it can eat gets a slice.
+  // The filling: a hungry blob is a hollow one. Each color it can eat gets a slice.
   const slice = (Math.PI * 2) / body.colors.length;
   const filled = r * (0.35 + 0.65 * Math.min(1, fullness));
   body.colors.forEach((color, i) => {
@@ -180,20 +180,28 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.arc(0, 0, r, from, from + slice);
     ctx.stroke();
   });
-  // Awareness is a small core with a faint ring. Alarmed, it sends ripples at the threat.
+  // Two eyes, just behind the front socket. Alarmed, they widen and look at the threat.
   if (body.aware) {
     const alarmed = gaze !== undefined;
-    ctx.fillStyle = ctx.strokeStyle = paint("select");
-    ctx.beginPath();
-    ctx.arc(0, 0, r * (alarmed ? 0.25 : 0.21), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.save();
-    ctx.globalAlpha *= 0.55;
-    ctx.lineWidth = r * 0.06;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    const size = r * (alarmed ? 0.3 : 0.25);
+    const look = alarmed ? gaze - heading : 0;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(r * 0.2, side * r * 0.36, size, 0, Math.PI * 2);
+      ctx.fillStyle = paint("select");
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(
+        r * 0.2 + Math.cos(look) * size * 0.4,
+        side * r * 0.36 + Math.sin(look) * size * 0.4,
+        size * 0.5,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = paint("ink");
+      ctx.fill();
+    }
+    ctx.strokeStyle = paint("select");
     for (let i = 0; alarmed && i < 3; i++) {
       // Each travels outwards, thinning and fading as it goes.
       const out = (time * 0.7 + i / 3) % 1;
@@ -251,7 +259,7 @@ function drawPredator(ctx: CanvasRenderingContext2D, paint: Paint, hunter: Preda
   ctx.closePath();
   ctx.fillStyle = paint("predator");
   ctx.fill();
-  // Its outline and eye are split between the colours it eats.
+  // Its outline and eye are split between the colors it eats.
   ctx.lineWidth = r * 0.14;
   ctx.lineJoin = "round";
   const jaw = Math.PI * 2 - gape * 2;
@@ -346,7 +354,7 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
     ctx.strokeStyle = paint(`puff-${puff.kind}`);
     ctx.beginPath();
     if (puff.kind === "meal" || puff.kind === "poison") {
-      // A burst of rays from the bite. Only the colour says whether it was good.
+      // A burst of rays from the bite. Only the color says whether it was good.
       ctx.globalAlpha = 1 - t;
       ctx.lineWidth = 4;
       ctx.lineCap = "round";
@@ -370,7 +378,7 @@ export function drawPortrait(canvas: HTMLCanvasElement, body: Body) {
   const size = canvas.clientWidth * devicePixelRatio;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  // Off centre, to leave room for tails.
+  // Off center, to leave room for tails.
   ctx.translate(size / 2, size * 0.42);
   drawBlob(ctx, paintFrom(canvas), {
     body,
