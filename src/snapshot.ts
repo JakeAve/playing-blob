@@ -249,7 +249,10 @@ export function unpack(data: unknown): World {
       list(packed.offers, MOST_LISTED).map(([kind, kinds, until]) => [
         kindOf(bodyOf(kind)),
         {
-          bodies: list(kinds, DIET_OFFERS + PART_OFFERS).map(bodyOf),
+          // Trimmed, not refused: the panel lists each once, and the numbers may come down.
+          bodies: [...new Set(list(kinds, MOST_LISTED))]
+            .slice(0, DIET_OFFERS + PART_OFFERS)
+            .map(bodyOf),
           until: until === undefined ? number(packed.time, 0) + OFFERS_LAST : time(until),
         },
       ]),
@@ -263,12 +266,15 @@ export function unpack(data: unknown): World {
     species: new Map(),
     history: [],
   };
-  const lines = list(packed.lines ?? [], MOST_BLOBS).map((line) =>
-    list(line, MOST_LISTED).map(([kind, generation]) => ({
-      body: bodyOf(kind),
-      generation: number(generation, 1),
-    })),
-  );
+  const lines = list(packed.lines ?? [], MOST_BLOBS).map((line) => {
+    let last = 0;
+    return list(line, MOST_LISTED).map(([kind, generation]) => {
+      // Each change comes in a later generation than the one before.
+      const at = number(generation, last + 1);
+      last = at;
+      return { body: bodyOf(kind), generation: at };
+    });
+  });
   for (const [x, y, heading, kind, energy, change, generation, at] of list(
     packed.blobs,
     MOST_BLOBS,

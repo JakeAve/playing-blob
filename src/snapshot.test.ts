@@ -155,6 +155,19 @@ test("a save from version 1 still opens", () => {
   for (const { until } of world.offers.values()) expect(until).toBe(world.time + OFFERS_LAST);
 });
 
+// A repeat would stop the panel from drawing, and a crafted link can hold as many as it likes.
+test("offers are trimmed to what the panel can show", () => {
+  const kinds = ["R-C", "R-C", "R-S", "B-T", "Y-T", "RB-T"];
+  const save = structuredClone(saveV1) as any;
+  save.world.offers = [["R-T", kinds]];
+  expect(fromSave(save).offers.get("R-T")!.bodies.map(kindOf)).toEqual([
+    "R-C",
+    "R-S",
+    "B-T",
+    "Y-T",
+  ]);
+});
+
 test("a species id spells out its body", () => {
   const some = <T>(all: readonly T[]) =>
     Array.from({ length: 2 ** all.length - 1 }, (_, n) =>
@@ -197,7 +210,13 @@ test("damaged saves are refused", () => {
     (save) => (save.world.tide = ["green", 9]),
     (save) => (save.world.predators = [[1, 1, 0, ["green"], 0, 9]]),
     (save) => (save.world.offers = [["R-T", ["R-X"]]]),
-    (save) => (save.world.offers = [["R-T", Array(5).fill("R-C")]]),
+    (save) =>
+      (save.world.lines = [
+        [
+          ["R-T", 1],
+          ["R-C", 1],
+        ],
+      ]),
     (save) => (save.world.blobs = Array(5001).fill(save.world.blobs[0])),
     (save) => (save.world.food = Array(10001).fill(save.world.food[0])),
     (save) => (save.world.predators = Array(51).fill([1, 1, 0, ["red"], 0, 9])),
