@@ -11,7 +11,8 @@ test("the ocean does the same thing whatever the player does", { timeout: 60_000
     play(seed, 6, player, ({ menu, tide, predators }) => {
       const now = [
         ...menu.map(
-          (food) => `${food.color} ${food.shape} ${food.here} ${food.until} ${food.heading}`,
+          (food) =>
+            `${food.color} ${food.shape} ${food.here} ${food.until} ${food.heading} ${food.pace}`,
         ),
         tide && `${tide.trait} ${tide.until}`,
       ].join();

@@ -112,12 +112,32 @@ export type Look = {
   /** 0 is starving, 1 is about to split. */
   fullness: number;
   eating?: { left: number; color: Color; poison: boolean }[];
+  time?: number;
+  /** Which way a frightened eye is looking, in the ocean's own directions. */
+  gaze?: number;
 };
 
 export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look) {
-  const { body, radius: r, heading, fullness, eating } = look;
+  const { body, radius: r, heading, fullness, eating, time = 0, gaze } = look;
   ctx.save();
   ctx.rotate(heading);
+
+  // The same tails predators have: more of them, faster.
+  ctx.strokeStyle = paint(body.colors[0]!);
+  ctx.lineWidth = r * 0.17;
+  ctx.lineCap = "round";
+  for (let i = 0; i < body.tails; i++) {
+    const side = body.tails === 1 ? 0 : i - 0.5;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.85, side * r);
+    ctx.quadraticCurveTo(
+      -r * 1.4,
+      side * r * 1.2 + Math.sin(time * 6 + i) * r * 0.45,
+      -r * 1.95,
+      side * r * 1.5,
+    );
+    ctx.stroke();
+  }
 
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -142,10 +162,19 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.arc(0, 0, r, from, from + slice);
     ctx.stroke();
   });
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
-  ctx.fillStyle = paint("ink");
-  ctx.fill();
+  // No eye, nothing there. A frightened eye opens wide and watches the threat.
+  if (body.eye) {
+    const scared = gaze !== undefined;
+    const look = scared ? gaze - heading : 0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (scared ? 0.5 : 0.38), 0, Math.PI * 2);
+    ctx.fillStyle = paint("select");
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(Math.cos(look) * r * 0.16, Math.sin(look) * r * 0.16, r * 0.19, 0, Math.PI * 2);
+    ctx.fillStyle = paint("ink");
+    ctx.fill();
+  }
 
   body.sockets.forEach((shape, i) => {
     ctx.save();
@@ -252,6 +281,8 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
       heading: blob.heading,
       fullness: blob.energy / fullAt(blob.body),
       eating: blob.mouths,
+      time: world.time + blob.id,
+      gaze: blob.threat ? Math.atan2(blob.threat.y - blob.y, blob.threat.x - blob.x) : undefined,
     });
     ctx.strokeStyle = paint("select");
     if (blob.change) {
@@ -304,10 +335,11 @@ export function drawPortrait(canvas: HTMLCanvasElement, body: Body) {
   const size = canvas.clientWidth * devicePixelRatio;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  ctx.translate(size / 2, size / 2);
+  // Off centre, to leave room for tails.
+  ctx.translate(size / 2, size * 0.42);
   drawBlob(ctx, paintFrom(canvas), {
     body,
-    radius: size * 0.36,
+    radius: size * 0.29,
     heading: -Math.PI / 2,
     fullness: 0.8,
   });

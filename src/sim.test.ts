@@ -16,10 +16,11 @@ import {
   type FoodKind,
 } from "./sim";
 
-const RED_TRIANGLE: Body = { colors: ["red"], sockets: ["triangle"] };
-const BLUE_TRIANGLE: Body = { colors: ["blue"], sockets: ["triangle"] };
-const RED_CIRCLE: Body = { colors: ["red"], sockets: ["circle"] };
-const RED_BLUE: Body = { colors: ["red", "blue"], sockets: ["triangle"] };
+const PLAIN = { tails: 0, eye: false };
+const RED_TRIANGLE: Body = { colors: ["red"], sockets: ["triangle"], ...PLAIN };
+const BLUE_TRIANGLE: Body = { colors: ["blue"], sockets: ["triangle"], ...PLAIN };
+const RED_CIRCLE: Body = { colors: ["red"], sockets: ["circle"], ...PLAIN };
+const RED_BLUE: Body = { colors: ["red", "blue"], sockets: ["triangle"], ...PLAIN };
 const MENU: FoodKind[] = [
   { color: "red", shape: "triangle" },
   { color: "blue", shape: "triangle" },
@@ -48,13 +49,13 @@ test("smooth feeds and spiky hurts", () => {
 });
 
 test("mutations: nothing until a second food, then colours, then shapes", () => {
-  const kinds = (body: Body, menu: FoodKind[]) => mutations(body, menu).map(kindOf).sort();
+  const kinds = (body: Body, menu: FoodKind[]) => mutations(body, menu, false).map(kindOf).sort();
   expect(kinds(RED_TRIANGLE, MENU.slice(0, 1))).toEqual([]);
   expect(kinds(RED_TRIANGLE, MENU.slice(0, 2))).toEqual(
     [kindOf(BLUE_TRIANGLE), kindOf(RED_BLUE)].sort(),
   );
-  expect(mutations(RED_TRIANGLE, MENU).every((b) => b.sockets.length === 1)).toBe(true);
-  expect(mutations(RED_BLUE, MENU).some((b) => b.sockets.length === 2)).toBe(true);
+  expect(mutations(RED_TRIANGLE, MENU, false).every((b) => b.sockets.length === 1)).toBe(true);
+  expect(mutations(RED_BLUE, MENU, false).some((b) => b.sockets.length === 2)).toBe(true);
 });
 
 test("a full blob splits into two, or changes into one", () => {
@@ -146,6 +147,7 @@ test("variety is insurance: a mixed colony outlives a tide that guts a specialis
       here: true,
       until: Infinity,
       heading: 0,
+      pace: 47,
     }));
     world.blobs = [];
     for (let i = 0; i < 12; i++)
@@ -157,4 +159,86 @@ test("variety is insurance: a mixed colony outlives a tide that guts a specialis
   const total = (mixed: boolean) =>
     [1, 2, 3, 4, 5, 6].reduce((sum, seed) => sum + survivors(seed, mixed), 0);
   expect(total(true)).toBeGreaterThan(total(false) * 1.5);
+});
+
+test("tails and eyes are offered once a predator has shown them", () => {
+  const parts = (met: boolean) =>
+    mutations(RED_TRIANGLE, MENU, met).filter((next) => next.tails || next.eye);
+  expect(parts(false)).toEqual([]);
+  expect(parts(true).map(({ tails, eye }) => [tails, eye])).toEqual([
+    [0, true],
+    [1, false],
+  ]);
+  // A change of diet keeps the parts it already has.
+  const seer: Body = { ...RED_TRIANGLE, tails: 1, eye: true };
+  expect(mutations(seer, MENU, true).filter((next) => next.tails === 1 && next.eye)).not.toEqual(
+    [],
+  );
+});
+
+/** How many of twelve get eaten while a predator hunts for 30 seconds, over several oceans. */
+function eaten(body: Body, colors: Color[] = ["red"]) {
+  let total = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const world = newWorld(seeded(seed));
+    world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+    world.menu[0]!.until = Infinity;
+    world.blobs = [];
+    for (let i = 0; i < 12; i++)
+      // The outer ones start against the walls.
+      addBlob(world, 40 + (i % 4) * 640, 40 + Math.floor(i / 4) * 410, body);
+    const hunter = { x: 1000, y: 450, heading: 0, colors, digesting: 0, until: 30 };
+    world.predators = [hunter];
+    for (let i = 0; i < 30 * 30; i++) {
+      const before = hunter.digesting;
+      step(world, 1 / 30);
+      if (hunter.digesting > before) total++;
+    }
+  }
+  return total;
+}
+
+test("seeing a predator helps, and seeing it with fast tails helps most", () => {
+  const blind = eaten(RED_TRIANGLE);
+  const slow = eaten({ ...RED_TRIANGLE, eye: true });
+  const fast = eaten({ ...RED_TRIANGLE, eye: true, tails: 2 });
+  expect(slow).toBeLessThan(blind);
+  expect(slow).toBeGreaterThan(0);
+  expect(fast).toBeLessThan(slow / 2);
+  // Tails without an eye are no protection.
+  expect(eaten({ ...RED_TRIANGLE, tails: 2 })).toBeGreaterThan(slow);
+});
+
+test("an eye only fears predators that eat its colours", () => {
+  const scared = (colors: Color[]) => {
+    const world = newWorld(seeded(1));
+    world.blobs = [];
+    const blob = addBlob(world, 1000, 450, { ...RED_TRIANGLE, eye: true });
+    world.predators = [{ x: 1150, y: 450, heading: 0, colors, digesting: 0, until: 60 }];
+    step(world, 1 / 30);
+    return blob.threat !== null;
+  };
+  expect(scared(["red", "blue"])).toBe(true);
+  expect(scared(["yellow"])).toBe(false);
+});
+
+test("a fast wave feeds the fast", () => {
+  const meals = (tails: number) => {
+    let total = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const world = newWorld(seeded(seed));
+      world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+      Object.assign(world.menu[0]!, { until: Infinity, pace: 95 });
+      world.food = [];
+      world.blobs = [];
+      const blob = addBlob(world, 1000, 450, { ...RED_TRIANGLE, tails });
+      for (let i = 0; i < 90 * 30; i++) {
+        blob.energy = 2; // Neither starves nor splits.
+        step(world, 1 / 30);
+        if (blob.mouths[0]!.left > 1.49) total++;
+      }
+    }
+    return total;
+  };
+  expect(meals(2)).toBeGreaterThan(meals(0) * 1.2);
 });
