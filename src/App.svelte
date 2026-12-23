@@ -7,6 +7,7 @@
   import Hint from "./Hint.svelte";
   import History from "./History.svelte";
   import Icon from "./Icon.svelte";
+  import Lineage from "./Lineage.svelte";
   import { mixer } from "./mixer.svelte";
   import PauseMenu from "./PauseMenu.svelte";
   import { load, save } from "./save";
@@ -46,7 +47,9 @@
   let population = $state(0);
   let most = $state(0);
   let offers = $state.raw<Body[]>([]);
-  let chosen = $state.raw<{ id: number; body: Body; waiting: Body | null } | null>(null);
+  let chosen = $state.raw<
+    (Pick<Blob, "id" | "body" | "generation" | "line"> & { waiting: Body | null }) | null
+  >(null);
 
   /** Hints are for a first game, so how many have been read outlives the page. */
   const HINTS_READ = "playing-blob-hints-read";
@@ -119,7 +122,8 @@
 
   function show(blob: Blob) {
     lost = false;
-    chosen = { id: blob.id, body: blob.body, waiting: blob.change };
+    const { id, body, generation, line, change: waiting } = blob;
+    chosen = { id, body, generation, line, waiting };
     offers = offersFor(world, blob.body);
   }
 
@@ -296,6 +300,9 @@
     {/snippet}
     {#snippet rest()}
       {#if population}
+        {#if chosen}
+          <Lineage generation={chosen.generation} line={chosen.line} />
+        {/if}
         <Evolve from={chosen?.body} waiting={chosen?.waiting} {offers} {news} onchange={change} />
       {/if}
     {/snippet}
