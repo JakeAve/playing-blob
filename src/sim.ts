@@ -79,7 +79,7 @@ const TAIL = 0.45;
 const MAX_TAILS = 2;
 /** Parts burn energy every second, on top of a plain blob's 0.04: a little at rest... */
 const PART_UPKEEP = 0.002;
-/** ...more for each tail while chasing or fleeing... */
+/** ...more for each tail while fleeing, or chasing food within normal sight... */
 const TAIL_EFFORT = 0.025;
 /** ...and more for awareness while it is rippling at a predator. */
 const ALARM_EFFORT = 0.04;
