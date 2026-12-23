@@ -13,7 +13,7 @@ test("the ocean does the same thing whatever the player does", { timeout: 60_000
         ...menu.map(
           (food) => `${food.color} ${food.shape} ${food.here} ${food.until} ${food.heading}`,
         ),
-        tide && `${tide.trait} ${tide.from} ${tide.until}`,
+        tide && `${tide.trait} ${tide.until}`,
       ].join();
       if (now !== log.at(-1)) log.push(now);
       // Only arrivals: how long one takes to swim out depends on where its last meal was.

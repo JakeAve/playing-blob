@@ -5,7 +5,6 @@ import {
   PUFF_SECONDS,
   WIDTH,
   fullAt,
-  isPoison,
   radiusOf,
   type Body,
   type Color,
@@ -113,16 +112,15 @@ export type Look = {
   /** 0 is starving, 1 is about to split. */
   fullness: number;
   eating?: { left: number; color: Color; poison: boolean }[];
-  wobble?: number;
 };
 
 export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look) {
-  const { body, radius: r, heading, fullness, eating, wobble = 0 } = look;
+  const { body, radius: r, heading, fullness, eating } = look;
   ctx.save();
   ctx.rotate(heading);
 
   ctx.beginPath();
-  ctx.ellipse(0, 0, r * (1 + wobble), r * (1 - wobble), 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fillStyle = paint("membrane");
   ctx.fill();
   // The filling: a hungry blob is a hollow one. Each colour it can eat gets a slice.
@@ -131,7 +129,6 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
   body.colors.forEach((color, i) => {
     const from = i * slice - Math.PI / 2;
     ctx.save();
-    ctx.scale(1 + wobble, 1 - wobble);
     ctx.fillStyle = ctx.strokeStyle = paint(color);
     ctx.beginPath();
     if (body.colors.length > 1) ctx.moveTo(0, 0);
@@ -142,7 +139,7 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.strokeStyle = paint(color);
     ctx.lineWidth = r * 0.12;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * (1 + wobble), r * (1 - wobble), 0, from, from + slice);
+    ctx.arc(0, 0, r, from, from + slice);
     ctx.stroke();
   });
   ctx.beginPath();
@@ -240,7 +237,7 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
     ctx.save();
     ctx.translate(food.x, food.y);
     ctx.rotate(food.spin + world.time * 0.3);
-    drawFood(ctx, paint, { ...food, poison: isPoison(world, food) }, FOOD_RADIUS);
+    drawFood(ctx, paint, food, FOOD_RADIUS);
     ctx.restore();
   }
   ctx.globalAlpha = 1;
@@ -255,7 +252,6 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
       heading: blob.heading,
       fullness: blob.energy / fullAt(blob.body),
       eating: blob.mouths,
-      wobble: 0.05 * Math.sin(world.time * 5 + blob.id),
     });
     ctx.strokeStyle = paint("select");
     if (blob.change) {
@@ -282,8 +278,22 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
     const t = puff.age / PUFF_SECONDS;
     ctx.globalAlpha = 0.7 * (1 - t);
     ctx.strokeStyle = paint(`puff-${puff.kind}`);
-    ctx.lineWidth = puff.kind === "birth" ? 2 : 5;
     ctx.beginPath();
+    if (puff.kind === "meal" || puff.kind === "poison") {
+      // A burst of rays from the bite. Only the colour says whether it was good.
+      ctx.globalAlpha = 1 - t;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 8; i++) {
+        const x = Math.cos((i * Math.PI) / 4);
+        const y = Math.sin((i * Math.PI) / 4);
+        ctx.moveTo(puff.x + x * (8 + 22 * t), puff.y + y * (8 + 22 * t));
+        ctx.lineTo(puff.x + x * (16 + 24 * t), puff.y + y * (16 + 24 * t));
+      }
+      ctx.stroke();
+      continue;
+    }
+    ctx.lineWidth = puff.kind === "birth" ? 2 : 5;
     ctx.arc(puff.x, puff.y, 20 + 26 * t, 0, Math.PI * 2);
     ctx.stroke();
   }

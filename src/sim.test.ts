@@ -38,9 +38,9 @@ test("smooth feeds and spiky hurts", () => {
     const blob = world.blobs[0]!;
     world.blobs = [blob];
     const { x, y } = blob;
-    world.food = [{ x, y, color: "red", shape: "triangle", vx: 0, vy: 0, spin: 0 }];
-    if (poison) world.tide = { trait: "triangle", from: 0, until: 60 };
+    world.food = [{ x, y, color: "red", shape: "triangle", vx: 0, vy: 0, spin: 0, poison }];
     step(world, 1 / 30);
+    expect(world.puffs.map((puff) => puff.kind)).toEqual([poison ? "poison" : "meal"]);
     return blob.energy;
   };
   expect(energyAfter(false)).toBeGreaterThan(2.9);
@@ -125,6 +125,17 @@ test("food and predators only ever enter and leave past the edges", () => {
   expect(Math.min(entered, left)).toBeGreaterThan(500);
 });
 
+test("poison drifts in, and nothing on screen turns into it", () => {
+  const world = newWorld(seeded(1));
+  const before = [...world.food];
+  world.tide = { trait: "red", until: 60 };
+  for (let i = 0; i < 10 * 30; i++) step(world, 1 / 30);
+  const added = world.food.filter((food) => !before.includes(food));
+  expect(added.length).toBeGreaterThan(5);
+  expect(added.every((food) => food.poison)).toBe(true);
+  expect(before.some((food) => food.poison)).toBe(false);
+});
+
 test("variety is insurance: a mixed colony outlives a tide that guts a specialist", () => {
   const survivors = (seed: number, mixed: boolean) => {
     const world = newWorld(seeded(seed));
@@ -139,7 +150,7 @@ test("variety is insurance: a mixed colony outlives a tide that guts a specialis
     world.blobs = [];
     for (let i = 0; i < 12; i++)
       addBlob(world, 150 * (i + 1), 450, mixed && i % 2 ? RED_CIRCLE : RED_TRIANGLE);
-    world.tide = { trait: "triangle", from: 0, until: 60 };
+    world.tide = { trait: "triangle", until: 60 };
     for (let i = 0; i < 60 * 30; i++) step(world, 1 / 30);
     return world.blobs.length;
   };

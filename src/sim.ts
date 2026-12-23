@@ -31,8 +31,6 @@ const MOST_FOODS = 5;
 const FIRST_TIDE: Span = [100, 200];
 const TIDE_GAP: Span = [50, 160];
 const TIDE_STAY: Span = [15, 40];
-/** Pieces turn one by one over this long, both ways. */
-const TIDE_TURN = 12;
 const FIRST_VISIT: Span = [70, 150];
 const VISIT_GAP: Span = [25, 110];
 const VISIT_STAY: Span = [25, 60];
@@ -69,13 +67,14 @@ export type Food = FoodKind & {
   y: number;
   vx: number;
   vy: number;
-  /** Fixed tilt, which also decides how early it turns in a tide. */
   spin: number;
+  /** Settled as it drifts in. Nothing turns while you watch. */
+  poison: boolean;
 };
 /** A food the ocean has had at least once. `here` while more keeps coming, from one side. */
 export type Stock = FoodKind & { here: boolean; until: number; heading: number };
-/** For a while, everything of one colour or one shape is poison. */
-export type Tide = { trait: Color | Shape; from: number; until: number };
+/** For a while, everything of one colour or one shape drifts in as poison. */
+export type Tide = { trait: Color | Shape; until: number };
 export type Blob = {
   id: number;
   x: number;
@@ -98,7 +97,12 @@ export type Predator = {
   /** When it stops hunting and heads for the nearest edge. */
   until: number;
 };
-export type Puff = { x: number; y: number; age: number; kind: "poison" | "death" | "birth" };
+export type Puff = {
+  x: number;
+  y: number;
+  age: number;
+  kind: "meal" | "poison" | "death" | "birth";
+};
 export type World = {
   rng: Rng;
   time: number;
@@ -231,6 +235,7 @@ function addFood(world: World, { color, shape, heading }: Stock) {
     color,
     shape,
     spin: rng() * Math.PI * 2,
+    poison: !!world.tide && has({ color, shape }, world.tide.trait),
   };
   world.food.push(food);
   return food;
@@ -239,13 +244,6 @@ function addFood(world: World, { color, shape, heading }: Stock) {
 const has = (kind: FoodKind, trait: Color | Shape) => kind.color === trait || kind.shape === trait;
 const between = (rng: Rng, [low, high]: Span) => low + rng() * (high - low);
 const pick = <T>(rng: Rng, items: T[]): T | undefined => items[Math.floor(rng() * items.length)];
-
-/** Pieces turn one by one, so a tide can be seen coming. */
-export function isPoison({ tide, time }: World, food: Food) {
-  if (!tide || !has(food, tide.trait)) return false;
-  const lag = (food.spin / (Math.PI * 2)) * TIDE_TURN;
-  return time >= tide.from + lag && time < tide.until + lag;
-}
 
 /**
  * Foods, tides and predators come and go by chance. Must never read `world.blobs`.
@@ -286,15 +284,15 @@ function chance(world: World) {
     }
   }
 
-  if (world.tide && time >= world.tide.until + TIDE_TURN) world.tide = null;
+  if (world.tide && time >= world.tide.until) world.tide = null;
   if (time >= next.tide) {
     const here = menu.filter((food) => food.here);
     const traits = [...COLORS, ...SHAPES].filter(
       (trait) => here.some((f) => has(f, trait)) && here.some((f) => !has(f, trait)),
     );
     const trait = pick(luck, traits);
-    const until = time + TIDE_TURN + between(luck, TIDE_STAY);
-    if (trait) world.tide = { trait, from: time, until };
+    const until = time + between(luck, TIDE_STAY);
+    if (trait) world.tide = { trait, until };
     next.tide = until + between(luck, TIDE_GAP);
   }
 
@@ -369,13 +367,14 @@ function nearest<T extends { x: number; y: number }>(
   return best;
 }
 
-/** Turn towards the target (or wander), then swim forward. */
+/** Turn towards the target, or meander in slow curves, then swim forward. */
 function swim(
   world: World,
   self: { x: number; y: number; heading: number },
   target: { x: number; y: number } | undefined,
   speed: number,
   margin: number,
+  phase: number,
   dt: number,
 ) {
   if (target) {
@@ -383,7 +382,7 @@ function swim(
     const turn = Math.atan2(Math.sin(want - self.heading), Math.cos(want - self.heading));
     self.heading += turn * Math.min(1, 4 * dt);
   } else {
-    self.heading += (world.rng() - 0.5) * 6 * Math.sqrt(dt);
+    self.heading += Math.sin(world.time * 0.7 + phase * 2.4) * 0.8 * dt;
   }
   const pace = target ? speed : speed * 0.5;
   self.x += Math.cos(self.heading) * pace * dt;
@@ -428,12 +427,12 @@ function feed(world: World, blob: Blob, dt: number) {
     BLOB_SIGHT,
     (food) => open(food.shape) >= 0 && eats(blob.body, food),
   );
-  swim(world, blob, target, BLOB_SPEED, 30, dt);
+  swim(world, blob, target, BLOB_SPEED, 30, blob.id, dt);
   blob.energy -= upkeep(blob.body) * dt;
 
   if (!target) return;
   if (Math.hypot(target.x - blob.x, target.y - blob.y) > radiusOf(blob) + FOOD_RADIUS) return;
-  const poison = isPoison(world, target);
+  const { poison } = target;
   blob.mouths[open(target.shape)] = {
     left: poison ? POISON_DIGEST : DIGEST,
     color: target.color,
@@ -442,10 +441,10 @@ function feed(world: World, blob: Blob, dt: number) {
   world.food.splice(world.food.indexOf(target), 1);
   if (poison) {
     blob.energy -= POISON;
-    world.puffs.push({ x: blob.x, y: blob.y, age: 0, kind: "poison" });
   } else {
     blob.energy += 1;
   }
+  world.puffs.push({ x: target.x, y: target.y, age: 0, kind: poison ? "poison" : "meal" });
 }
 
 function reproduce(world: World, blob: Blob) {
@@ -488,7 +487,7 @@ function hunt(world: World, hunter: Predator, dt: number) {
     target =
       prey ?? (outside(hunter, -PREDATOR_RADIUS) ? { x: WIDTH / 2, y: HEIGHT / 2 } : undefined);
   }
-  swim(world, hunter, target, PREDATOR_SPEED, -PREDATOR_GONE * 2, dt);
+  swim(world, hunter, target, PREDATOR_SPEED, -PREDATOR_GONE * 2, hunter.until, dt);
   if (!prey || Math.hypot(prey.x - hunter.x, prey.y - hunter.y) > PREDATOR_RADIUS) return;
   prey.energy = 0;
   hunter.digesting = PREDATOR_DIGEST;
