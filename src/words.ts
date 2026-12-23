@@ -9,6 +9,9 @@ export const HINTS = [
   "A predator! It only eats blobs that share one of its colors.",
 ];
 
+/** What the sender of a link can say with it. A link holds the number, so add only at the end. */
+export const NOTES = ["Can you save them?", "Look at this!"];
+
 /** How many of the hints this ocean has given cause for. */
 export const hintsDue = ({ menu, metPoison, metPredator }: World) =>
   1 + Number(menu.length > 1) + Number(metPoison) + Number(menu.length > 2) + Number(metPredator);

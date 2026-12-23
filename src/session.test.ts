@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, test, vi } from "vite-plus/test";
 import { play } from "./play";
 import { bodyOf, orderChange, resize, type World } from "./sim";
 import { hasOwnOcean, openGame, saveGame, stopSaving } from "./session";
-import { fromSave, toSave } from "./snapshot";
+import { fromLink, fromSave, toLink, toSave } from "./snapshot";
 
 const KEY = "playing-blob-game-";
 /** Methods sit on the prototype, so the keys are what was stored, like the real one. */
@@ -127,13 +127,76 @@ test("a duplicated tab copies the last save under a new id", async () => {
   expect(stored(copy.id).world.time).toBe(7);
 });
 
-test("an unknown game is a bare visit, unless the address holds a moment", async () => {
+test("an unknown game with no moment is a bare visit", async () => {
   const own = put(1);
-  const moment = await visit("?g=nobody#m=abc");
-  expect(moment.how).toBe("new");
-  expect(moment.url).toBe(`/playing-blob/?g=${moment.id}#m=abc`);
-  expect((await visit("#m=abc")).how).toBe("new");
-  expect(await visit("?g=nobody")).toMatchObject({ id: own, how: "resumed" });
+  expect(await visit("?g=nobody")).toMatchObject({ id: own, how: "resumed", note: null });
+});
+
+const link = (time = 7, note: number | null = 1) =>
+  toLink(Object.assign(play(1, 0).world, { time }), note);
+
+test("a share link opens its moment, over an own ocean, and saves nothing yet", async () => {
+  put(1);
+  const before = Object.keys(storage);
+  const hash = `#m=${await link()}`;
+  for (const rest of [hash, `?g=nobody${hash}`]) {
+    const game = await visit(rest);
+    expect(game).toMatchObject({ how: "shared", note: 1 });
+    expect(game.url).toBe(`/playing-blob/?g=${game.id}${hash}`);
+    expect(game.world.time).toBe(7);
+  }
+  expect(Object.keys(storage)).toEqual(before);
+});
+
+test("refreshing a share link gives the moment before playing, and progress after", async () => {
+  const hash = `#m=${await link()}`;
+  const first = await visit(hash);
+  // A refresh before playing: the address names a game that was never saved.
+  const again = await visit(first.url.slice("/playing-blob/".length));
+  expect(again).toMatchObject({ how: "shared" });
+  expect(again.world.time).toBe(7);
+
+  again.world.time = 30;
+  saveGame(again.id, again.world);
+  // A new id, because this process still holds the lock a closed page would have let go.
+  store("played", stored(again.id));
+  const refreshed = await visit(`?g=played${hash}`);
+  expect(refreshed).toMatchObject({ id: "played", how: "resumed", note: null });
+  expect(refreshed.url).toBe(`/playing-blob/?g=played${hash}`);
+  expect(refreshed.world.time).toBe(30);
+
+  // The same link from a chat.
+  const fresh = await visit(hash);
+  expect(fresh).toMatchObject({ how: "shared" });
+  expect(fresh.id).not.toBe(again.id);
+  expect(fresh.world.time).toBe(7);
+});
+
+test("a friend's ocean from its very start is never taken for one's own", async () => {
+  const { id, world } = await visit(`#m=${await link(0, null)}`);
+  saveGame(id, world);
+  expect(stored(id).history[0][0]).toBe(0.01);
+  expect(hasOwnOcean()).toBe(false);
+});
+
+test("a bad, cut off or too new link is a bare visit that drops the hash", async () => {
+  const good = await link();
+  await expect(fromLink(good)).resolves.toBeDefined();
+  // Version 2, deflated.
+  const tooNew = "q1YqU7IyrAUA";
+  for (const hash of ["#m=abc", "#m=", `#m=${good.slice(0, -20)}`, `#m=${tooNew}`]) {
+    storage = new FakeStorage();
+    vi.stubGlobal("localStorage", storage);
+    const none = await visit(hash);
+    expect(none).toMatchObject({ how: "bad-link", note: null, world: { time: 0 } });
+    expect(none.url).toBe(`/playing-blob/?g=${none.id}`);
+    const own = put(1);
+    expect(await visit(`?g=nobody${hash}`)).toMatchObject({
+      id: own,
+      how: "bad-link",
+      url: `/playing-blob/?g=${own}`,
+    });
+  }
 });
 
 test("a broken or newer save is left alone and the tab gets another id", async () => {

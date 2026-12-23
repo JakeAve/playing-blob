@@ -3,7 +3,7 @@
 
 import { forget, keys, load, save } from "./save";
 import { newWorld, type World } from "./sim";
-import { fromSave, toSave, type Saved } from "./snapshot";
+import { fromLink, fromSave, toSave, type Saved } from "./snapshot";
 
 const GAME = "playing-blob-game-";
 const MOST_GAMES = 20;
@@ -54,15 +54,43 @@ function hold(id: string): Promise<boolean> {
   });
 }
 
-export async function openGame(
-  url: URL,
-): Promise<{ world: World; id: string; url: string; how: "new" | "resumed" }> {
-  const open = (id: string, world: World, how: "new" | "resumed") => {
-    return { world, id, url: `${url.pathname}?g=${id}${url.hash}`, how };
-  };
+/** Not crypto.randomUUID, which needs https. */
+const newId = () => Math.random().toString(36).slice(2);
+
+export async function openGame(url: URL): Promise<{
+  world: World;
+  id: string;
+  url: string;
+  how: "new" | "resumed" | "shared" | "bad-link";
+  note: number | null;
+}> {
   let asked = url.searchParams.get("g");
   if (asked !== null && !read(asked)) asked = null;
-  const found = asked ?? (url.hash.startsWith("#m=") ? undefined : lastOwn());
+  let { hash } = url;
+  let bad = false;
+  const open = (
+    id: string,
+    world: World,
+    how: "new" | "resumed" | "shared",
+    note: number | null = null,
+  ) => ({
+    world,
+    id,
+    url: `${url.pathname}?g=${id}${hash}`,
+    how: bad ? ("bad-link" as const) : how,
+    note,
+  });
+  if (asked === null && hash.startsWith("#m=")) {
+    const moment = await fromLink(hash.slice("#m=".length)).catch(() => null);
+    if (moment) {
+      const id = newId();
+      await hold(id);
+      return open(id, moment.world, "shared", moment.note);
+    }
+    bad = true;
+    hash = "";
+  }
+  const found = asked ?? lastOwn();
   let copy: World | null = null;
   if (found !== undefined) {
     const free = await hold(found);
@@ -71,8 +99,7 @@ export async function openGame(
     if (free && world) return open(found, world, "resumed");
     if (asked !== null) copy = world;
   }
-  // crypto.randomUUID needs https.
-  const id = Math.random().toString(36).slice(2);
+  const id = newId();
   await hold(id);
   // Now, so that an idle copy never counts as played later than the game it came from.
   if (copy) saveGame(id, copy);

@@ -45,7 +45,11 @@
 
   // The world changes every frame, so it stays a plain object. The panel reads
   // this snapshot, taken a few times a second.
-  let { world: opened, id, how }: { world: World; id: string; how: "new" | "resumed" } = $props();
+  let {
+    world: opened,
+    id,
+    how,
+  }: { world: World; id: string; how: "new" | "resumed" | "shared" | "bad-link" } = $props();
   let world = untrack(() => opened);
   let species = $state.raw<Living[]>([]);
   let population = $state(0);

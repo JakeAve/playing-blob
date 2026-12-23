@@ -1,8 +1,9 @@
 import { expect, test } from "vite-plus/test";
+import linkV1 from "./fixtures/link-v1.txt?raw";
 import saveV1 from "./fixtures/save-v1.json";
 import { adapt, play } from "./play";
 import { bodyOf, COLORS, kindOf, living, SHAPES, step, type World } from "./sim";
-import { fromSave, pack, toSave, unpack } from "./snapshot";
+import { fromLink, fromSave, pack, toLink, toSave, unpack } from "./snapshot";
 import { STEP } from "./tuning";
 
 const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -207,4 +208,83 @@ test("damaged saves are refused", () => {
     expect(() => fromSave(data)).toThrow();
     expect(() => unpack(data)).toThrow();
   }
+});
+
+/** A link made by hand, to hold what `toLink` never would. */
+async function raw(data: unknown) {
+  const stream = new Blob([JSON.stringify(data)])
+    .stream()
+    .pipeThrough(new CompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const text = btoa(String.fromCharCode(...bytes));
+  return text.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+test("a game goes into a link and comes back, with or without a note", async () => {
+  const { world } = play(4, 3, adapt);
+  for (const note of [0, 1, null]) {
+    const link = await toLink(world, note);
+    expect(link).toMatch(/^[\w-]+$/);
+    const moment = await fromLink(link);
+    expect(moment.note).toBe(note);
+    expectSame(moment.world, world);
+  }
+  await expect(toLink(world, 2)).rejects.toThrow();
+});
+
+test("a link from a brand-new ocean starts just after zero", async () => {
+  const { world } = await fromLink(await toLink(play(1, 0).world, null));
+  expect(world.time).toBe(0.01);
+  expect(world.history).toMatchObject([{ time: 0.01, total: 5 }]);
+});
+
+// Never remake the file: it stands for the links people have sent.
+test("a link from version 1 still opens", async () => {
+  const { world, note } = await fromLink(linkV1);
+  expect(note).toBe(0);
+  expect(world.time).toBe(260.03);
+  expect(world.blobs.length).toBe(145);
+  expect(world.food.length).toBe(75);
+  expect(world.predators.length).toBe(8);
+});
+
+test("oversized, cut off and damaged links are refused", async () => {
+  const packed = { ...pack(play(1, 0).world), note: null };
+  const many = <T>(count: number, one: T) => Array<T>(count).fill(one);
+  const blob = packed.blobs[0]!;
+  const food = [1, 1, 0, 0, "red", "triangle", false];
+  const predator = [1, 1, 0, ["red"], 0, 9];
+  const most = {
+    ...packed,
+    blobs: many(1000, blob),
+    food: many(3000, food),
+    predators: many(50, predator),
+  };
+  await expect(fromLink(await raw(most))).resolves.toBeDefined();
+
+  const bad: [string, unknown][] = [
+    ["blobs", { ...packed, blobs: many(1001, blob) }],
+    ["food", { ...packed, food: many(3001, food) }],
+    ["predators", { ...packed, predators: many(51, predator) }],
+    ["inflated size", { ...packed, padding: "a".repeat(200_000) }],
+    ["note", { ...packed, note: 2 }],
+    ["note", { ...packed, note: 0.5 }],
+    ["note", { ...packed, note: "0" }],
+    ["no note", { ...packed, note: undefined }],
+    ["version", { ...packed, v: 2 }],
+    ["nothing", null],
+  ];
+  for (const [what, data] of bad) await expect(fromLink(await raw(data)), what).rejects.toThrow();
+
+  // Real and valid but for its length.
+  const long = await raw({
+    ...packed,
+    padding: Array.from({ length: 2000 }, () => Math.random().toString(36)).join(""),
+  });
+  expect(long.length).toBeGreaterThan(20_000);
+  await expect(fromLink(long)).rejects.toThrow("Link too long");
+  await expect(fromLink(linkV1.slice(0, -10))).rejects.toThrow();
+  const crowded = play(1, 0).world;
+  crowded.blobs = many(1001, crowded.blobs[0]!);
+  await expect(toLink(crowded, null)).rejects.toThrow();
 });
