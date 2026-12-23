@@ -81,11 +81,13 @@
   const HINTS_READ = "playing-blob-hints-read";
   let read = $state(Number(load(HINTS_READ)) || 0);
   let due = $state(1);
-  let badLink = $state(false);
+  /** The message about a link that didn't work is up, and no hint counts as read under it. */
+  let badLink = $state(untrack(() => how === "bad-link"));
   // Late, because screen readers skip what was there from the start.
-  if (untrack(() => how === "bad-link")) setTimeout(() => (badLink = true), 500);
+  let announce = $state(false);
+  setTimeout(() => (announce = true), 500);
   const hint = $derived.by(() => {
-    if (badLink) return "That link didn't work, so this is your own ocean.";
+    if (badLink) return announce ? "That link didn't work, so this is your own ocean." : undefined;
     return !friends && population && due > read ? HINTS[due - 1] : undefined;
   });
 
@@ -125,7 +127,7 @@
   let viewport: HTMLDivElement;
 
   function markRead(count: number) {
-    if (count <= read) return;
+    if (badLink || count <= read) return;
     read = count;
     save(HINTS_READ, count);
   }

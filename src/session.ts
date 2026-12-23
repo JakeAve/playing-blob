@@ -131,7 +131,11 @@ export function saveGame(id: string, world: World) {
   // Compared with what is stored, so a game that another tab evicted is written again.
   const stored = load(GAME + id) as Saved | null;
   if (stored && progress(stored) === progress(next)) return;
-  const others = () => byPlayed().filter((other) => other !== id);
+  // The player's own ocean is never the one to go, however many friends' games are newer.
+  const others = () => {
+    const own = lastOwn();
+    return byPlayed().filter((other) => other !== id && other !== own);
+  };
   if (!save(GAME + id, next)) {
     const [oldest] = others();
     if (oldest === undefined) return;

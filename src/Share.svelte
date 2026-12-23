@@ -125,7 +125,7 @@
     <button type="button" class="button main" disabled={!picture} onclick={savePicture}>Save picture</button>
   </div>
   <p class="message" role="status">
-    {link === null ? "This ocean is too big for a link, but you can save the picture." : message}
+    {link === null ? "A link couldn't be made, but you can save the picture." : message}
   </p>
 </dialog>
 

@@ -272,6 +272,38 @@ test("the 20 last played are kept, and other keys are left alone", () => {
   for (const gone of [undated, ids[19]]) expect(left).not.toContain(KEY + gone);
 });
 
+/** A friend's ocean that has been played a little since it was stored. */
+function played() {
+  const { world } = play(1, 0);
+  friends(world);
+  world.time += 5;
+  return world;
+}
+
+test("newer games from friends never push out the player's own ocean", () => {
+  const older = put(1);
+  const own = put(2);
+  const theirs = Array.from({ length: 20 }, (_, i) => put(10 + i, friends));
+  saveGame(theirs.at(-1)!, played());
+  expect(Object.keys(storage)).toContain(KEY + own);
+  expect(Object.keys(storage)).not.toContain(KEY + older);
+
+  // And with room for only one more, a friend's game goes.
+  storage = new FakeStorage();
+  vi.stubGlobal("localStorage", storage);
+  const mine = put(1);
+  const [gone, current] = [put(2, friends), put(3, friends)];
+  storage.setItem = function (key, value) {
+    if (Object.keys(this).filter((k) => k !== key).length >= 2)
+      throw new DOMException("Full", "QuotaExceededError");
+    this[key] = value;
+  };
+  Object.defineProperty(storage, "setItem", { enumerable: false });
+  saveGame(current, played());
+  expect(Object.keys(storage)).toEqual([KEY + mine, KEY + current]);
+  expect(Object.keys(storage)).not.toContain(KEY + gone);
+});
+
 test("a full disk costs the oldest other game, once", () => {
   const [newer, , old, current] = [put(9), put(2), put(3), put(1)];
   const { world } = play(1, 0);
