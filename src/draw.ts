@@ -113,7 +113,7 @@ export type Look = {
   fullness: number;
   eating?: { left: number; color: Color; poison: boolean }[];
   time?: number;
-  /** Which way a frightened eye is looking, in the ocean's own directions. */
+  /** Where the threat is, if it senses one, in the ocean's own directions. */
   gaze?: number;
 };
 
@@ -162,18 +162,31 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.arc(0, 0, r, from, from + slice);
     ctx.stroke();
   });
-  // No eye, nothing there. A frightened eye opens wide and watches the threat.
-  if (body.eye) {
-    const scared = gaze !== undefined;
-    const look = scared ? gaze - heading : 0;
+  // Awareness is a small core with a faint ring. Alarmed, it sends ripples at the threat.
+  if (body.aware) {
+    const alarmed = gaze !== undefined;
+    ctx.fillStyle = ctx.strokeStyle = paint("select");
     ctx.beginPath();
-    ctx.arc(0, 0, r * (scared ? 0.5 : 0.38), 0, Math.PI * 2);
-    ctx.fillStyle = paint("select");
+    ctx.arc(0, 0, r * (alarmed ? 0.25 : 0.21), 0, Math.PI * 2);
     ctx.fill();
+    ctx.save();
+    ctx.globalAlpha *= 0.55;
+    ctx.lineWidth = r * 0.06;
     ctx.beginPath();
-    ctx.arc(Math.cos(look) * r * 0.16, Math.sin(look) * r * 0.16, r * 0.19, 0, Math.PI * 2);
-    ctx.fillStyle = paint("ink");
-    ctx.fill();
+    ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    for (let i = 0; alarmed && i < 3; i++) {
+      // Each travels outwards, thinning and fading as it goes.
+      const out = (time * 0.7 + i / 3) % 1;
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, out * 6) * (1 - out * 0.85);
+      ctx.lineWidth = r * (0.16 - 0.09 * out);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (1.4 + out), gaze - heading - 0.55, gaze - heading + 0.55);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   body.sockets.forEach((shape, i) => {

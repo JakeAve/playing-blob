@@ -7,9 +7,9 @@ export const COLORS = ["red", "blue", "yellow"] as const;
 export type Color = (typeof COLORS)[number];
 /**
  * Eats anything whose colour is one of `colors` and whose shape is one of `sockets`.
- * Tails make it faster. An eye lets it see predators coming.
+ * Tails make it faster. An aware one senses predators coming.
  */
-export type Body = { colors: Color[]; sockets: Shape[]; tails: number; eye: boolean };
+export type Body = { colors: Color[]; sockets: Shape[]; tails: number; aware: boolean };
 export type Rng = () => number;
 
 type Span = readonly [number, number];
@@ -50,9 +50,9 @@ const BLOB_SPEED = 32;
 /** Each tail adds this much of the plain speed: two outswim a predator, one doesn't quite. */
 const TAIL = 0.45;
 const MAX_TAILS = 2;
-/** What each tail or eye burns, on top of a plain blob's 0.04. */
+/** What each tail, or awareness, burns, on top of a plain blob's 0.04. */
 const PART_UPKEEP = 0.003;
-/** How close a predator gets before an eye notices. */
+/** How close a predator gets before an aware blob notices. */
 const AWARE = 230;
 const BLOB_SIGHT = 170;
 const DIGEST = 1.5;
@@ -153,9 +153,9 @@ export function seeded(seed: number): Rng {
 export const eats = ({ colors, sockets }: Body, { color, shape }: FoodKind) =>
   colors.includes(color) && sockets.includes(shape);
 export const kindOf = (body: Body) =>
-  `${body.colors.join()}:${body.sockets.join()}:${body.tails}${body.eye ? "eye" : ""}`;
+  `${body.colors.join()}:${body.sockets.join()}:${body.tails}${body.aware ? "aware" : ""}`;
 const extras = (body: Body) => body.colors.length + body.sockets.length - 2;
-const parts = (body: Body) => body.tails + Number(body.eye);
+const parts = (body: Body) => body.tails + Number(body.aware);
 export const speedOf = (body: Body) => BLOB_SPEED * (1 + TAIL * body.tails);
 /** Every extra part costs more to keep up. */
 export const upkeep = (body: Body) => 0.04 + 0.015 * extras(body) + PART_UPKEEP * parts(body);
@@ -166,11 +166,11 @@ export const radiusOf = (blob: Blob) =>
 
 /**
  * Every body one mutation away, using only what has been seen in the ocean: colours and
- * shapes from food, tails and eyes from predators.
+ * shapes from food, tails and awareness from predators.
  * Extra colours come first: a second socket needs a body with at least two colours.
  */
 export function mutations(body: Body, menu: FoodKind[], metPredator: boolean): Body[] {
-  const { colors, sockets, tails, eye } = body;
+  const { colors, sockets, tails, aware } = body;
   const seenColors = COLORS.filter((color) => menu.some((food) => food.color === color));
   const seenShapes = SHAPES.filter((shape) => menu.some((food) => food.shape === shape));
   const found = new Map<string, Body>();
@@ -191,7 +191,7 @@ export function mutations(body: Body, menu: FoodKind[], metPredator: boolean): B
   colors.forEach((_, i) => add({ colors: colors.toSpliced(i, 1) }));
   sockets.forEach((_, i) => add({ sockets: sockets.toSpliced(i, 1) }));
   if (metPredator) {
-    add({ eye: !eye });
+    add({ aware: !aware });
     if (tails < MAX_TAILS) add({ tails: tails + 1 });
   }
   if (tails) add({ tails: tails - 1 });
@@ -200,7 +200,7 @@ export function mutations(body: Body, menu: FoodKind[], metPredator: boolean): B
 }
 
 /**
- * Up to three changes of diet and one of tails or eye, so neither crowds out the other.
+ * Up to three changes of diet and one of tails or awareness, so neither crowds out the other.
  * They stay put until one is used.
  */
 export function offersFor(world: World, parent: Body): Body[] {
@@ -395,7 +395,7 @@ export function newWorld(rng: Rng): World {
       colors: ["red"],
       sockets: ["triangle"],
       tails: 0,
-      eye: false,
+      aware: false,
     });
   return world;
 }
@@ -484,7 +484,7 @@ function feed(world: World, blob: Blob, dt: number) {
   const speed = speedOf(blob.body);
   blob.energy -= upkeep(blob.body) * dt;
   blob.threat = null;
-  if (blob.body.eye)
+  if (blob.body.aware)
     blob.threat =
       nearest(blob, world.predators, AWARE, ({ colors }) =>
         colors.some((color) => blob.body.colors.includes(color)),

@@ -16,7 +16,7 @@ import {
   type FoodKind,
 } from "./sim";
 
-const PLAIN = { tails: 0, eye: false };
+const PLAIN = { tails: 0, aware: false };
 const RED_TRIANGLE: Body = { colors: ["red"], sockets: ["triangle"], ...PLAIN };
 const BLUE_TRIANGLE: Body = { colors: ["blue"], sockets: ["triangle"], ...PLAIN };
 const RED_CIRCLE: Body = { colors: ["red"], sockets: ["circle"], ...PLAIN };
@@ -161,17 +161,17 @@ test("variety is insurance: a mixed colony outlives a tide that guts a specialis
   expect(total(true)).toBeGreaterThan(total(false) * 1.5);
 });
 
-test("tails and eyes are offered once a predator has shown them", () => {
+test("tails and awareness are offered once a predator has shown them", () => {
   const parts = (met: boolean) =>
-    mutations(RED_TRIANGLE, MENU, met).filter((next) => next.tails || next.eye);
+    mutations(RED_TRIANGLE, MENU, met).filter((next) => next.tails || next.aware);
   expect(parts(false)).toEqual([]);
-  expect(parts(true).map(({ tails, eye }) => [tails, eye])).toEqual([
+  expect(parts(true).map(({ tails, aware }) => [tails, aware])).toEqual([
     [0, true],
     [1, false],
   ]);
   // A change of diet keeps the parts it already has.
-  const seer: Body = { ...RED_TRIANGLE, tails: 1, eye: true };
-  expect(mutations(seer, MENU, true).filter((next) => next.tails === 1 && next.eye)).not.toEqual(
+  const seer: Body = { ...RED_TRIANGLE, tails: 1, aware: true };
+  expect(mutations(seer, MENU, true).filter((next) => next.tails === 1 && next.aware)).not.toEqual(
     [],
   );
 });
@@ -200,20 +200,20 @@ function eaten(body: Body, colors: Color[] = ["red"]) {
 
 test("seeing a predator helps, and seeing it with fast tails helps most", () => {
   const blind = eaten(RED_TRIANGLE);
-  const slow = eaten({ ...RED_TRIANGLE, eye: true });
-  const fast = eaten({ ...RED_TRIANGLE, eye: true, tails: 2 });
+  const slow = eaten({ ...RED_TRIANGLE, aware: true });
+  const fast = eaten({ ...RED_TRIANGLE, aware: true, tails: 2 });
   expect(slow).toBeLessThan(blind);
   expect(slow).toBeGreaterThan(0);
   expect(fast).toBeLessThan(slow / 2);
-  // Tails without an eye are no protection.
+  // Tails without awareness are no protection.
   expect(eaten({ ...RED_TRIANGLE, tails: 2 })).toBeGreaterThan(slow);
 });
 
-test("an eye only fears predators that eat its colours", () => {
+test("an aware blob only fears predators that eat its colours", () => {
   const scared = (colors: Color[]) => {
     const world = newWorld(seeded(1));
     world.blobs = [];
-    const blob = addBlob(world, 1000, 450, { ...RED_TRIANGLE, eye: true });
+    const blob = addBlob(world, 1000, 450, { ...RED_TRIANGLE, aware: true });
     world.predators = [{ x: 1150, y: 450, heading: 0, colors, digesting: 0, until: 60 }];
     step(world, 1 / 30);
     return blob.threat !== null;
