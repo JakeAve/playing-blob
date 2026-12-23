@@ -353,7 +353,7 @@
   /* The ocean fills the window, and the rest floats over it. */
   main {
     position: relative;
-    overflow: hidden;
+    overflow: clip;
     block-size: 100dvh;
     background: var(--color-water-deep);
     user-select: none;
