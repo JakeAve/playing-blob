@@ -210,8 +210,7 @@
     border-radius: var(--radius-full);
   }
   h2 {
-    margin: 0;
-    font-size: var(--text-base);
+    line-height: var(--leading-normal);
   }
   button {
     min-block-size: var(--size-target);

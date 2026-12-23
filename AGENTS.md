@@ -5,7 +5,10 @@
 - `src/draw.ts`: painting the canvas. `src/view.ts`: how the ocean fits the screen.
 - `src/words.ts`: words worked out from the game, like hints, captions and descriptions.
 - `src/*.svelte`: one part of the screen each. `src/App.svelte` only connects them.
-- `src/styles/tokens.css`: every color, size and duration used in styles.
+- `src/sound.ts` and `src/music.ts`: making the noise. `src/mixer.svelte.ts`: which of it is on.
+- `src/save.ts`: what the browser remembers between visits.
+- `src/styles/tokens.css`: every color, size and duration used in styles. `src/styles/base.css`:
+  the few styles every part shares, like `.button`.
 
 ## Rules
 

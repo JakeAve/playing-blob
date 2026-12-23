@@ -14,7 +14,18 @@ export const hintsDue = ({ menu, metPoison, metPredator }: World) =>
   1 + Number(menu.length > 1) + Number(metPoison) + Number(menu.length > 2) + Number(metPredator);
 
 const list = new Intl.ListFormat("en-US");
-export const and = (items: string[]) => list.format(items);
+const and = (items: string[]) => list.format(items);
+
+/** What a body looks like, for those who can't see it. */
+export function describe({ colors, sockets, tails, aware, wary }: Body) {
+  return [
+    `${and(colors)} body`,
+    `${and(sockets)} ${sockets.length === 1 ? "receptor" : "receptors"}`,
+    ...(tails ? [tails === 1 ? "one flagellum" : `${tails} flagella`] : []),
+    ...(aware ? ["eyespots"] : []),
+    ...(wary ? ["cilia"] : []),
+  ].join(", ");
+}
 
 export type Caption = { title: string; detail: string };
 
