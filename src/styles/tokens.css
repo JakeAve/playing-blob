@@ -1,2 +1,62 @@
+/* Breakpoints (literal rem in @media): 48rem = panel sections side by side */
+/* One theme on purpose: it is always dark under the sea. */
 :root {
+  color-scheme: dark;
+
+  --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  --text-base: 1rem;
+  --text-2xl: 2.5rem;
+  --weight-bold: 650;
+  --leading-tight: 1.15;
+  --leading-normal: 1.5;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 2.5rem;
+
+  --size-target: 2.75rem;
+  --size-portrait: 3.5rem;
+  --size-panel: 15.5rem;
+  /* Header plus panel: what the ocean has to leave room for on wide screens. */
+  --size-chrome: calc(var(--size-panel) + 4rem);
+
+  --radius-md: 0.75rem;
+  --border-width: 1px;
+  --focus-width: 3px;
+  --duration-fast: 0.12s;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --color-bg: #07141d;
+  --color-surface: #10242f;
+  --color-pressed: #1d3b49;
+  --color-text: #eaf4f4;
+  --color-text-muted: #9db5bc;
+  --color-border: #35525f;
+  --color-accent: #f3f7e8;
+
+  --color-water-top: #0f4048;
+  --color-water-deep: #0b2038;
+
+  --color-red: #ff6f61;
+  --color-yellow: #ffd447;
+  --color-blue: #5cb8ff;
+  --color-ink: #0a1c26;
+  --color-membrane: #ffffff1f;
+  --color-socket: #06141c;
+  --color-socket-rim: #f3f7e8;
+  --color-select: #f3f7e8;
+  --color-predator: #0a1118;
+  --color-puff-birth: #f3f7e8;
+  --color-puff-meal: #ffffff;
+  --color-puff-poison: #4dff62;
+  --color-puff-death: #8aa0a8;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --size-panel: 9rem;
+    --size-chrome: calc(var(--size-panel) + 4rem);
+  }
 }
