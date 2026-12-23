@@ -21,9 +21,13 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling row needs the keyboard) -->
   <ol aria-label="Family line, with the generation each change began" tabindex="0" {@attach toNewest}>
     {#each family as ancestor (ancestor.generation)}
-      <li aria-label="Generation {ancestor.generation}: {describe(ancestor.body)}">
-        <canvas {@attach portrait(ancestor.body)}></canvas>
-        <span class="muted">{ancestor.generation}</span>
+      <li>
+        <canvas
+          role="img"
+          aria-label="Generation {ancestor.generation}: {describe(ancestor.body)}"
+          {@attach portrait(ancestor.body)}
+        ></canvas>
+        <span class="muted" aria-hidden="true">{ancestor.generation}</span>
       </li>
     {/each}
   </ol>
