@@ -16,6 +16,14 @@ import {
   type FoodKind,
 } from "./sim";
 
+/** An ocean where nothing happens unless the test makes it. */
+const quiet = () => ({
+  food: Infinity,
+  tide: Infinity,
+  visit: Infinity,
+  famine: Infinity,
+  swarm: Infinity,
+});
 const PLAIN = { tails: 0, aware: false };
 const RED_TRIANGLE: Body = { colors: ["red"], sockets: ["triangle"], ...PLAIN };
 const BLUE_TRIANGLE: Body = { colors: ["blue"], sockets: ["triangle"], ...PLAIN };
@@ -140,7 +148,7 @@ test("poison drifts in, and nothing on screen turns into it", () => {
 test("variety is insurance: a mixed colony outlives a tide that guts a specialist", () => {
   const survivors = (seed: number, mixed: boolean) => {
     const world = newWorld(seeded(seed));
-    world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+    world.next = quiet();
     world.menu = (["triangle", "circle"] as const).map((shape) => ({
       color: "red",
       shape,
@@ -181,7 +189,7 @@ function eaten(body: Body, colors: Color[] = ["red"]) {
   let total = 0;
   for (let seed = 1; seed <= 10; seed++) {
     const world = newWorld(seeded(seed));
-    world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+    world.next = quiet();
     world.menu[0]!.until = Infinity;
     world.blobs = [];
     for (let i = 0; i < 12; i++)
@@ -227,7 +235,7 @@ test("a fast wave feeds the fast", () => {
     let total = 0;
     for (let seed = 1; seed <= 6; seed++) {
       const world = newWorld(seeded(seed));
-      world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+      world.next = quiet();
       Object.assign(world.menu[0]!, { until: Infinity, pace: 95 });
       world.food = [];
       world.blobs = [];
@@ -247,7 +255,7 @@ test("tails and awareness burn more energy while they are in use", () => {
   /** Energy burned in one second, with food just out of reach or a predator nearby. */
   const burned = (body: Body, near: "nothing" | "food" | "predator") => {
     const world = newWorld(seeded(1));
-    world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+    world.next = quiet();
     world.menu[0]!.here = false;
     world.menu[0]!.until = Infinity;
     world.food = [];
@@ -269,4 +277,44 @@ test("tails and awareness burn more energy while they are in use", () => {
   expect(burned(aware, "predator")).toBeGreaterThan(burned(aware, "nothing") * 1.5);
   // Even at rest they are not quite free.
   expect(burned(tailed, "nothing")).toBeGreaterThan(burned(RED_TRIANGLE, "nothing"));
+});
+
+test("a famine thins all food, and it recovers", () => {
+  const arrivals = (famine: boolean) => {
+    const world = newWorld(seeded(1));
+    world.next = quiet();
+    world.menu[0]!.until = Infinity;
+    world.blobs = [];
+    world.food = [];
+    world.famineUntil = famine ? 20 : 0;
+    const counts: number[] = [];
+    for (const until of [20, 40]) {
+      const seen = new Set<object>();
+      while (world.time < until) {
+        step(world, 1 / 30);
+        for (const food of world.food) seen.add(food);
+      }
+      counts.push(seen.size);
+      world.food = [];
+    }
+    return counts;
+  };
+  const [thin, after] = arrivals(true);
+  const [usual] = arrivals(false);
+  expect(thin).toBeGreaterThan(0);
+  expect(thin).toBeLessThan(usual! * 0.4);
+  expect(after).toBeGreaterThan(usual! * 0.6);
+});
+
+test("a swarm comes in one pack, and always leaves some colour safe", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const world = newWorld(seeded(seed));
+    world.next = { ...quiet(), swarm: 1 };
+    while (!world.predators.length) step(world, 1 / 30);
+    const [first, ...rest] = world.predators;
+    expect(rest.length).toBeGreaterThanOrEqual(3);
+    expect(first!.colors.length).toBeLessThan(3);
+    for (const hunter of rest)
+      expect([hunter.colors, hunter.until]).toEqual([first!.colors, first!.until]);
+  }
 });

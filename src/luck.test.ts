@@ -8,13 +8,14 @@ test("the ocean does the same thing whatever the player does", { timeout: 60_000
   const events = (seed: number, player?: typeof adapt) => {
     const log: string[] = [];
     const seen = new Set<object>();
-    play(seed, 6, player, ({ menu, tide, predators }) => {
+    play(seed, 6, player, ({ menu, tide, famineUntil, predators }) => {
       const now = [
         ...menu.map(
           (food) =>
             `${food.color} ${food.shape} ${food.here} ${food.until} ${food.heading} ${food.pace}`,
         ),
         tide && `${tide.trait} ${tide.until}`,
+        famineUntil,
       ].join();
       if (now !== log.at(-1)) log.push(now);
       // Only arrivals: how long one takes to swim out depends on where its last meal was.

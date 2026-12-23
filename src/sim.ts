@@ -37,6 +37,16 @@ const TIDE_STAY: Span = [15, 40];
 const FIRST_VISIT: Span = [70, 150];
 const VISIT_GAP: Span = [25, 110];
 const VISIT_STAY: Span = [25, 60];
+/** Now and then all food thins out at once, to this share of the usual. */
+const FAMINE_FOOD = 0.15;
+const FIRST_FAMINE: Span = [150, 260];
+const FAMINE_GAP: Span = [110, 260];
+const FAMINE_STAY: Span = [25, 55];
+/** And now and then a pack comes in together, all after the same one or two colours. */
+const SWARM_SIZE = [4, 5, 6, 7];
+const FIRST_SWARM: Span = [170, 300];
+const SWARM_GAP: Span = [110, 260];
+const SWARM_STAY: Span = [18, 32];
 /** How fast a wave of food crosses the ocean. Each wave has its own pace. */
 const PACE: Span = [20, 95];
 /** Until tails are on offer, so a fast wave can't starve a colony with no answer to it. */
@@ -55,7 +65,7 @@ const PART_UPKEEP = 0.002;
 /** ...more for each tail while chasing or fleeing... */
 const TAIL_EFFORT = 0.025;
 /** ...and more for awareness while it is rippling at a predator. */
-const ALARM_EFFORT = 0.08;
+const ALARM_EFFORT = 0.04;
 /** How close a predator gets before an aware blob notices. */
 const AWARE = 230;
 const BLOB_SIGHT = 170;
@@ -139,7 +149,9 @@ export type World = {
   predators: Predator[];
   metPredator: boolean;
   /** When the next of each event is due. */
-  next: { food: number; tide: number; visit: number };
+  next: { food: number; tide: number; visit: number; famine: number; swarm: number };
+  /** Food stays thin until this time. */
+  famineUntil: number;
   puffs: Puff[];
   offers: Map<string, Body[]>;
 };
@@ -342,24 +354,40 @@ function chance(world: World) {
     next.tide = until + between(luck, TIDE_GAP);
   }
 
+  if (time >= next.famine) {
+    world.famineUntil = time + between(luck, FAMINE_STAY);
+    next.famine = world.famineUntil + between(luck, FAMINE_GAP);
+  }
+
   if (time >= next.visit) {
     next.visit = time + between(luck, VISIT_GAP);
     if (!world.metPredator) {
       world.metPredator = true;
       world.offers.clear();
     }
-    const heading = luck() * Math.PI * 2;
-    const colors = [...COLORS];
-    const count = pick(luck, PREDATOR_COLORS)!;
-    while (colors.length > count) colors.splice(Math.floor(luck() * colors.length), 1);
-    world.predators.push({
+    sendPredators(world, 1, pick(luck, PREDATOR_COLORS)!, VISIT_STAY);
+  }
+  if (time >= next.swarm) {
+    next.swarm = time + between(luck, SWARM_GAP);
+    // Never all three colours, so there is always a way to be safe from a swarm.
+    sendPredators(world, pick(luck, SWARM_SIZE)!, pick(luck, [1, 1, 2])!, SWARM_STAY);
+  }
+}
+
+/** A lone predator or a pack: same colours, same side, same time to leave. */
+function sendPredators({ luck, time, predators }: World, size: number, count: number, stay: Span) {
+  const heading = luck() * Math.PI * 2;
+  const colors = [...COLORS];
+  while (colors.length > count) colors.splice(Math.floor(luck() * colors.length), 1);
+  const until = time + between(luck, stay);
+  for (let i = 0; i < size; i++)
+    predators.push({
       ...entry(luck, heading, PREDATOR_GONE),
       heading,
       colors,
       digesting: 0,
-      until: time + between(luck, VISIT_STAY),
+      until,
     });
-  }
 }
 
 export function newWorld(rng: Rng): World {
@@ -387,7 +415,10 @@ export function newWorld(rng: Rng): World {
       food: between(luck, FIRST_FOOD),
       tide: between(luck, FIRST_TIDE),
       visit: between(luck, FIRST_VISIT),
+      famine: between(luck, FIRST_FAMINE),
+      swarm: between(luck, FIRST_SWARM),
     },
+    famineUntil: 0,
     puffs: [],
     offers: new Map(),
   };
@@ -586,9 +617,10 @@ export function step(world: World, dt: number) {
   }
   world.food = world.food.filter((food) => !outside(food, FOOD_RADIUS * 2.5));
   chance(world);
+  const supply = FOOD_PER_SECOND * (world.time < world.famineUntil ? FAMINE_FOOD : 1);
   for (const kind of world.menu)
     // Fast waves bring more in all, but leave less of it on screen at once.
-    if (kind.here && rng() < FOOD_PER_SECOND * Math.sqrt(kind.pace / ORDINARY_PACE) * dt)
+    if (kind.here && rng() < supply * Math.sqrt(kind.pace / ORDINARY_PACE) * dt)
       addFood(world, kind);
 
   for (const blob of world.blobs) feed(world, blob, dt);
