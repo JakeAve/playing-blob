@@ -12,6 +12,7 @@
   import PauseMenu from "./PauseMenu.svelte";
   import { load, save } from "./save";
   import { saveGame } from "./session";
+  import Share from "./Share.svelte";
   import Sheet, { type Stop } from "./Sheet.svelte";
   import {
     fullest,
@@ -85,6 +86,8 @@
   let speed = $state(1);
   /** The ocean whose history is on show. It holds still meanwhile. */
   let reading = $state.raw<World | null>(null);
+  /** The ocean being shared. It holds still too. */
+  let sharing = $state.raw<World | null>(null);
   let menu = $state(false);
   let panel = $state<Stop>("low");
   /** How much of the screen the open panel covers, in pixels. */
@@ -246,7 +249,7 @@
       // Capped, so returning to a background tab doesn't fast-forward the ocean.
       const elapsed = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!paused && !reading) owed += elapsed * speed;
+      if (!paused && !reading && !sharing) owed += elapsed * speed;
       for (; owed >= STEP; owed -= STEP) {
         step(world, STEP);
         for (const cue of world.cues) sound.hear(cue);
@@ -318,6 +321,11 @@
             viewport.focus();
           }}
         />
+        {#if paused && !menu}
+          <button type="button" class="button accent share" onclick={() => (sharing = world)}>
+            <Icon name="send" />Share this moment
+          </button>
+        {/if}
         <Species
           {species}
           all={panel === "open"}
@@ -350,6 +358,7 @@
     music={sound.music}
     onmusic={sound.changeMusic}
     onplay={play}
+    onshare={() => (sharing = world)}
     onhistory={() => (reading = world)}
     onrestart={restart}
     onclose={() => (menu = false)}
@@ -358,6 +367,10 @@
 
 {#if reading}
   <History world={reading} onclose={() => (reading = null)} />
+{/if}
+
+{#if sharing}
+  <Share world={sharing} onclose={() => (sharing = null)} />
 {/if}
 
 <style>
@@ -407,6 +420,17 @@
     inline-size: max-content;
     margin-inline: auto;
     padding: 0 var(--space-4);
+    border-radius: var(--radius-full);
+    font-weight: var(--weight-bold);
+  }
+  .share {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-block-size: var(--size-chip);
+    margin-block-end: var(--space-3);
     border-radius: var(--radius-full);
     font-weight: var(--weight-bold);
   }

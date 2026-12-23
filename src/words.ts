@@ -19,6 +19,16 @@ export const hintsDue = ({ menu, metPoison, metPredator }: World) =>
 const list = new Intl.ListFormat("en-US");
 const and = (items: string[]) => list.format(items);
 
+const number = new Intl.NumberFormat("en");
+
+/** How long an ocean has been going, like 7:42. */
+export const clock = (time: number) =>
+  `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}`;
+
+/** How full an ocean is. "Species" is the same for one and for many. */
+export const tally = (blobs: number, species: number) =>
+  `${number.format(blobs)} ${blobs === 1 ? "blob" : "blobs"}, ${number.format(species)} species`;
+
 /** What a body looks like, for those who can't see it. */
 export function describe({ colors, sockets, tails, aware, wary }: Body) {
   return [

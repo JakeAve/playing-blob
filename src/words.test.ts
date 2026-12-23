@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { mutations, speedOf, type Body, type FoodKind } from "./sim";
 import { PREDATOR_SPEED } from "./tuning";
-import { caption } from "./words";
+import { caption, clock, tally } from "./words";
 
 const BODY: Body = {
   colors: ["red", "blue"],
@@ -49,4 +49,11 @@ test("three of a thing read as a list", () => {
   expect(caption({ ...to, colors: ["blue"] }, to).title).toBe(
     "Also eats red triangles, circles, and squares",
   );
+});
+
+test("a moment is told by its blobs, species and time", () => {
+  expect(tally(44, 6)).toBe("44 blobs, 6 species");
+  expect(tally(1, 1)).toBe("1 blob, 1 species");
+  expect(clock(462.9)).toBe("7:42");
+  expect(clock(5)).toBe("0:05");
 });

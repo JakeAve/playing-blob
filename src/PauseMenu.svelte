@@ -9,6 +9,7 @@
     music,
     onmusic,
     onplay,
+    onshare,
     onhistory,
     onrestart,
     onclose,
@@ -19,6 +20,7 @@
     music: MusicSetting;
     onmusic: (next: MusicSetting) => void;
     onplay: () => void;
+    onshare: () => void;
     onhistory: () => void;
     onrestart: () => void;
     /** The menu goes, but the game stays paused. */
@@ -54,6 +56,11 @@
         <button type="button" class="main" {@attach focus} onclick={onplay}><Icon name="play" />Keep playing</button>
       </div>
       <div class="rows">
+        {#if population}
+          <button type="button" onclick={onshare}>
+            <Icon name="send" /><span>Share this moment</span><Icon name="more" />
+          </button>
+        {/if}
         <button type="button" role="switch" aria-checked={sound} onclick={onsound}>
           <Icon name={sound ? "sound" : "mute"} /><span>Sound effects</span><span class="switch"></span>
         </button>
