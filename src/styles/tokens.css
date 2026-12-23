@@ -36,8 +36,8 @@
   --color-border: #35525f;
   --color-accent: #f3f7e8;
 
-  --color-shallows: #0c3b3f;
-  --color-reef: #231f4a;
+  --color-water-top: #0f4048;
+  --color-water-deep: #0b2038;
 
   --color-red: #ff6f61;
   --color-yellow: #ffd447;
@@ -47,7 +47,7 @@
   --color-socket: #06141c;
   --color-socket-rim: #f3f7e8;
   --color-select: #f3f7e8;
-  --color-predator: #3d0f18;
+  --color-predator: #0a1118;
   --color-puff-birth: #f3f7e8;
   --color-puff-poison: #c6ff4a;
   --color-puff-death: #8aa0a8;

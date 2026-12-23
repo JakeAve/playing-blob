@@ -40,35 +40,70 @@ function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, r: number) {
   ctx.closePath();
 }
 
-/** Each colour also has a mark, so colour is never the only cue. */
-function mark(ctx: CanvasRenderingContext2D, color: Color, r: number, ink: string) {
-  ctx.fillStyle = ctx.strokeStyle = ink;
-  ctx.lineWidth = r * 0.45;
-  ctx.beginPath();
-  if (color === "red") {
-    ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (color === "yellow") {
-    ctx.moveTo(-r * 0.8, 0);
-    ctx.lineTo(r * 0.8, 0);
-    ctx.stroke();
-  } else {
-    ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
-    ctx.stroke();
+/** A ring of spikes following each shape's outline, for a radius of 1. */
+function spikes(shape: Shape): Path2D {
+  const corners: Record<Exclude<Shape, "circle">, [number, number][]> = {
+    triangle: [
+      [1.2, 0],
+      [-0.75, 1.05],
+      [-0.75, -1.05],
+    ],
+    square: [
+      [-0.85, -0.85],
+      [0.85, -0.85],
+      [0.85, 0.85],
+      [-0.85, 0.85],
+    ],
+  };
+  const path = new Path2D();
+  // Few enough that the shape underneath still reads: one on each corner and side.
+  const around = { triangle: 12, circle: 20, square: 16 }[shape];
+  for (let i = 0; i < around; i++) {
+    const at = i / around;
+    let x = Math.cos(at * Math.PI * 2);
+    let y = Math.sin(at * Math.PI * 2);
+    if (shape !== "circle") {
+      const points = corners[shape];
+      const side = Math.floor(at * points.length);
+      const along = at * points.length - side;
+      const [ax, ay] = points[side]!;
+      const [bx, by] = points[(side + 1) % points.length]!;
+      x = ax + (bx - ax) * along;
+      y = ay + (by - ay) * along;
+    }
+    const reach = i % 2 ? 1 : 1.6;
+    path.lineTo(x * reach, y * reach);
   }
+  path.closePath();
+  return path;
 }
+const SPIKES: Record<Shape, Path2D> = {
+  triangle: spikes("triangle"),
+  circle: spikes("circle"),
+  square: spikes("square"),
+};
 
+/** Food is smooth and solid. Poison is spiky with a dark centre. */
 function drawFood(
   ctx: CanvasRenderingContext2D,
   paint: Paint,
-  shape: Shape,
-  color: Color,
+  food: { shape: Shape; color: Color; poison: boolean },
   r: number,
 ) {
-  shapePath(ctx, shape, r);
-  ctx.fillStyle = paint(color);
+  ctx.fillStyle = paint(food.color);
+  if (!food.poison) {
+    shapePath(ctx, food.shape, r);
+    ctx.fill();
+    return;
+  }
+  ctx.save();
+  ctx.scale(r * 1.15, r * 1.15);
+  ctx.fill(SPIKES[food.shape]);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+  ctx.fillStyle = paint("ink");
   ctx.fill();
-  mark(ctx, color, r * 0.55, paint("ink"));
 }
 
 export type Look = {
@@ -77,7 +112,7 @@ export type Look = {
   heading: number;
   /** 0 is starving, 1 is about to split. */
   fullness: number;
-  eating?: { left: number; color: Color }[];
+  eating?: { left: number; color: Color; poison: boolean }[];
   wobble?: number;
 };
 
@@ -90,21 +125,30 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
   ctx.ellipse(0, 0, r * (1 + wobble), r * (1 - wobble), 0, 0, Math.PI * 2);
   ctx.fillStyle = paint("membrane");
   ctx.fill();
-  // The filling: a hungry blob is a hollow one.
-  ctx.save();
-  ctx.scale(1 + wobble, 1 - wobble);
+  // The filling: a hungry blob is a hollow one. Each colour it can eat gets a slice.
+  const slice = (Math.PI * 2) / body.colors.length;
+  const filled = r * (0.35 + 0.65 * Math.min(1, fullness));
+  body.colors.forEach((color, i) => {
+    const from = i * slice - Math.PI / 2;
+    ctx.save();
+    ctx.scale(1 + wobble, 1 - wobble);
+    ctx.fillStyle = ctx.strokeStyle = paint(color);
+    ctx.beginPath();
+    if (body.colors.length > 1) ctx.moveTo(0, 0);
+    ctx.arc(0, 0, filled, from, from + slice);
+    ctx.globalAlpha *= 0.85;
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = paint(color);
+    ctx.lineWidth = r * 0.12;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * (1 + wobble), r * (1 - wobble), 0, from, from + slice);
+    ctx.stroke();
+  });
   ctx.beginPath();
-  ctx.arc(0, 0, r * (0.35 + 0.65 * Math.min(1, fullness)), 0, Math.PI * 2);
-  ctx.globalAlpha *= 0.85;
-  ctx.fillStyle = paint(body.color);
+  ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+  ctx.fillStyle = paint("ink");
   ctx.fill();
-  ctx.restore();
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * (1 + wobble), r * (1 - wobble), 0, 0, Math.PI * 2);
-  ctx.lineWidth = r * 0.12;
-  ctx.strokeStyle = paint(body.color);
-  ctx.stroke();
-  mark(ctx, body.color, r * 0.3, paint("ink"));
 
   body.sockets.forEach((shape, i) => {
     ctx.save();
@@ -117,7 +161,7 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.strokeStyle = paint("socket-rim");
     ctx.stroke();
     const bite = eating?.[i];
-    if (bite?.left) drawFood(ctx, paint, shape, bite.color, r * 0.3);
+    if (bite?.left) drawFood(ctx, paint, { ...bite, shape }, r * 0.3);
     ctx.restore();
   });
   ctx.restore();
@@ -157,7 +201,10 @@ function drawPredator(ctx: CanvasRenderingContext2D, paint: Paint, hunter: Preda
   ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
   ctx.fillStyle = paint(hunter.color);
   ctx.fill();
-  mark(ctx, hunter.color, r * 0.26, paint("ink"));
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
+  ctx.fillStyle = paint("ink");
+  ctx.fill();
   ctx.restore();
 }
 
@@ -167,19 +214,19 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
   const scale = canvas.height / HEIGHT;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  const water = ctx.createLinearGradient(0, 0, WIDTH, 0);
-  water.addColorStop(0.3, paint("shallows"));
-  water.addColorStop(0.7, paint("reef"));
+  const water = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  water.addColorStop(0, paint("water-top"));
+  water.addColorStop(1, paint("water-deep"));
   ctx.fillStyle = water;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   for (const food of world.food) {
     // Fades in and out over two seconds, and stays quieter than the blobs.
-    ctx.globalAlpha = 0.7 * Math.min(1, food.age / 2, (FOOD_LIFE - food.age) / 2);
+    ctx.globalAlpha = 0.85 * Math.min(1, food.age / 2, (FOOD_LIFE - food.age) / 2);
     ctx.save();
     ctx.translate(food.x, food.y);
     ctx.rotate(food.spin + world.time * 0.3);
-    drawFood(ctx, paint, food.shape, food.color, FOOD_RADIUS);
+    drawFood(ctx, paint, food, FOOD_RADIUS);
     ctx.restore();
   }
   ctx.globalAlpha = 1;

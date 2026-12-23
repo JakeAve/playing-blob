@@ -27,6 +27,8 @@
   let offers = $state.raw<Body[]>([]);
   let chosen = $state.raw<{ id: number; body: Body; waiting: Body | null } | null>(null);
 
+  /** A new food has just turned up. */
+  let arrival = $state(false);
   /** The kind being watched has just died out. */
   let lost = $state(false);
 
@@ -46,6 +48,7 @@
       else found.set(key, { key, body, count: 1 });
     }
     kinds = [...found.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+    arrival = world.menu.length > 1 && world.time - world.menuChanged < 15;
     const before = population;
     population = world.blobs.length;
     most = Math.max(most, population);
@@ -158,8 +161,8 @@
   const portrait = (body: Body) => (canvas: HTMLCanvasElement) => drawPortrait(canvas, body);
 
   /** What it looks like, never what it does: finding that out is the game. */
-  function describe({ color, sockets }: Body) {
-    return `${color} body, ${sockets.join(", ")} ${sockets.length === 1 ? "socket" : "sockets"}`;
+  function describe({ colors, sockets }: Body) {
+    return `${colors.join(" and ")} body, ${sockets.join(" and ")} ${sockets.length === 1 ? "socket" : "sockets"}`;
   }
 </script>
 
@@ -214,7 +217,9 @@
 
       <section aria-labelledby="change">
         <h2 id="change">{!chosen ? "Evolve" : chosen.waiting ? "Will change when it's full" : "Change this one into"}</h2>
-        <p role="status">{lost ? "That kind has died out." : ""}</p>
+        <p role="status">
+          {lost ? "That kind has died out. " : ""}{arrival ? "Something new is drifting in." : ""}
+        </p>
         {#if !chosen}
           <p class="muted">Tap a blob. When it's full it will change instead of splitting.</p>
         {:else if chosen.waiting}
@@ -223,6 +228,8 @@
               <canvas {@attach portrait(chosen.waiting)}></canvas>
             </div>
           </div>
+        {:else if !offers.length}
+          <p class="muted">Nothing to change into yet. Let them grow.</p>
         {:else}
           <div class="row">
             {#each offers as offer (kindOf(offer))}
