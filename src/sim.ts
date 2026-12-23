@@ -7,9 +7,15 @@ export const COLORS = ["red", "blue", "yellow"] as const;
 export type Color = (typeof COLORS)[number];
 /**
  * Eats anything whose colour is one of `colors` and whose shape is one of `sockets`.
- * Tails make it faster. An aware one senses predators coming.
+ * Tails make it faster. An aware one senses predators coming, a wary one senses poison.
  */
-export type Body = { colors: Color[]; sockets: Shape[]; tails: number; aware: boolean };
+export type Body = {
+  colors: Color[];
+  sockets: Shape[];
+  tails: number;
+  aware: boolean;
+  wary: boolean;
+};
 export type Rng = () => number;
 
 type Span = readonly [number, number];
@@ -66,8 +72,12 @@ const PART_UPKEEP = 0.002;
 const TAIL_EFFORT = 0.025;
 /** ...and more for awareness while it is rippling at a predator. */
 const ALARM_EFFORT = 0.04;
+/** ...and more for whiskers while they bristle at poison. */
+const BRISTLE_EFFORT = 0.01;
 /** How close a predator gets before an aware blob notices. */
 const AWARE = 230;
+/** How close poison gets before a wary blob bristles. */
+export const WARY = 110;
 const BLOB_SIGHT = 170;
 const DIGEST = 1.5;
 const BIRTH_ENERGY = 2;
@@ -117,6 +127,8 @@ export type Blob = {
   change: Body | null;
   /** The predator it has seen and is fleeing. */
   threat: Predator | null;
+  /** The nearest poison it senses and would otherwise have eaten. */
+  poison: Food | null;
 };
 export type Predator = {
   x: number;
@@ -148,6 +160,7 @@ export type World = {
   tide: Tide | null;
   predators: Predator[];
   metPredator: boolean;
+  metPoison: boolean;
   /** When the next of each event is due. */
   next: { food: number; tide: number; visit: number; famine: number; swarm: number };
   /** Food stays thin until this time. */
@@ -169,9 +182,9 @@ export function seeded(seed: number): Rng {
 export const eats = ({ colors, sockets }: Body, { color, shape }: FoodKind) =>
   colors.includes(color) && sockets.includes(shape);
 export const kindOf = (body: Body) =>
-  `${body.colors.join()}:${body.sockets.join()}:${body.tails}${body.aware ? "aware" : ""}`;
+  `${body.colors.join()}:${body.sockets.join()}:${body.tails}${body.aware ? "aware" : ""}${body.wary ? "wary" : ""}`;
 const extras = (body: Body) => body.colors.length + body.sockets.length - 2;
-const parts = (body: Body) => body.tails + Number(body.aware);
+const parts = (body: Body) => body.tails + Number(body.aware) + Number(body.wary);
 export const speedOf = (body: Body) => BLOB_SPEED * (1 + TAIL * body.tails);
 /** Every extra part costs more to keep up. */
 export const upkeep = (body: Body) => 0.04 + 0.015 * extras(body) + PART_UPKEEP * parts(body);
@@ -182,11 +195,15 @@ export const radiusOf = (blob: Blob) =>
 
 /**
  * Every body one mutation away, using only what has been seen in the ocean: colours and
- * shapes from food, tails and awareness from predators.
+ * shapes from food, tails and awareness from predators, whiskers from poison.
  * Extra colours come first: a second socket needs a body with at least two colours.
  */
-export function mutations(body: Body, menu: FoodKind[], metPredator: boolean): Body[] {
-  const { colors, sockets, tails, aware } = body;
+export function mutations(
+  body: Body,
+  menu: FoodKind[],
+  { metPredator, metPoison }: Pick<World, "metPredator" | "metPoison">,
+): Body[] {
+  const { colors, sockets, tails, aware, wary } = body;
   const seenColors = COLORS.filter((color) => menu.some((food) => food.color === color));
   const seenShapes = SHAPES.filter((shape) => menu.some((food) => food.shape === shape));
   const found = new Map<string, Body>();
@@ -211,19 +228,20 @@ export function mutations(body: Body, menu: FoodKind[], metPredator: boolean): B
     if (tails < MAX_TAILS) add({ tails: tails + 1 });
   }
   if (tails) add({ tails: tails - 1 });
+  if (metPoison) add({ wary: !wary });
   found.delete(kindOf(body));
   return [...found.values()];
 }
 
 /**
- * Up to three changes of diet and one of tails or awareness, so neither crowds out the other.
+ * Up to three changes of diet and one of body parts, so neither crowds out the other.
  * They stay put until one is used.
  */
 export function offersFor(world: World, parent: Body): Body[] {
   const key = kindOf(parent);
   let offers = world.offers.get(key);
   if (!offers) {
-    const pool = mutations(parent, world.menu, world.metPredator);
+    const pool = mutations(parent, world.menu, world);
     const draw = (from: Body[], count: number) =>
       Array.from({ length: Math.min(count, from.length) }, () =>
         from.splice(Math.floor(world.rng() * from.length), 1),
@@ -260,6 +278,7 @@ export function addBlob(world: World, x: number, y: number, form: Body): Blob {
     mouths: form.sockets.map(() => ({ left: 0, color: "red", poison: false })),
     change: null,
     threat: null,
+    poison: null,
   };
   world.blobs.push(blob);
   return blob;
@@ -350,7 +369,13 @@ function chance(world: World) {
     );
     const trait = pick(luck, traits);
     const until = time + between(luck, TIDE_STAY);
-    if (trait) world.tide = { trait, until };
+    if (trait) {
+      world.tide = { trait, until };
+      if (!world.metPoison) {
+        world.metPoison = true;
+        world.offers.clear();
+      }
+    }
     next.tide = until + between(luck, TIDE_GAP);
   }
 
@@ -411,6 +436,7 @@ export function newWorld(rng: Rng): World {
     tide: null,
     predators: [],
     metPredator: false,
+    metPoison: false,
     next: {
       food: between(luck, FIRST_FOOD),
       tide: between(luck, FIRST_TIDE),
@@ -431,6 +457,7 @@ export function newWorld(rng: Rng): World {
       sockets: ["triangle"],
       tails: 0,
       aware: false,
+      wary: false,
     });
   return world;
 }
@@ -519,6 +546,7 @@ function feed(world: World, blob: Blob, dt: number) {
   const speed = speedOf(blob.body);
   blob.energy -= upkeep(blob.body) * dt;
   blob.threat = null;
+  blob.poison = null;
   if (blob.body.aware)
     blob.threat =
       nearest(blob, world.predators, AWARE, ({ colors }) =>
@@ -530,13 +558,18 @@ function feed(world: World, blob: Blob, dt: number) {
     return; // Too scared to eat.
   }
 
-  // Blobs can't tell poison from food. You can.
+  // Only a wary blob can tell poison from food. It leaves poison alone and keeps feeding.
+  const { wary } = blob.body;
+  if (wary)
+    blob.poison =
+      nearest(blob, world.food, WARY, (food) => food.poison && eats(blob.body, food)) ?? null;
+  if (blob.poison) blob.energy -= BRISTLE_EFFORT * dt;
   const hungry = blob.mouths.some((mouth) => !mouth.left);
   const target = nearest(
     blob,
     hungry ? world.food : [],
     BLOB_SIGHT,
-    (food) => open(food.shape) >= 0 && eats(blob.body, food),
+    (food) => !(wary && food.poison) && open(food.shape) >= 0 && eats(blob.body, food),
   );
   // Aims slightly ahead of moving food. Any further ahead and colonies hold station at the edge.
   const ahead = target && Math.min(0.6, Math.hypot(target.x - blob.x, target.y - blob.y) / speed);

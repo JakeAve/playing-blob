@@ -161,12 +161,13 @@
   const portrait = (body: Body) => (canvas: HTMLCanvasElement) => drawPortrait(canvas, body);
 
   /** What it looks like, never what it does: finding that out is the game. */
-  function describe({ colors, sockets, tails, aware }: Body) {
+  function describe({ colors, sockets, tails, aware, wary }: Body) {
     return [
       `${colors.join(" and ")} body`,
       `${sockets.join(" and ")} ${sockets.length === 1 ? "socket" : "sockets"}`,
       ...(tails ? [tails === 1 ? "one tail" : `${tails} tails`] : []),
       ...(aware ? ["aware"] : []),
+      ...(wary ? ["whiskers"] : []),
     ].join(", ");
   }
 </script>

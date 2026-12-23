@@ -24,7 +24,8 @@ const quiet = () => ({
   famine: Infinity,
   swarm: Infinity,
 });
-const PLAIN = { tails: 0, aware: false };
+const PLAIN = { tails: 0, aware: false, wary: false };
+const UNMET = { metPredator: false, metPoison: false };
 const RED_TRIANGLE: Body = { colors: ["red"], sockets: ["triangle"], ...PLAIN };
 const BLUE_TRIANGLE: Body = { colors: ["blue"], sockets: ["triangle"], ...PLAIN };
 const RED_CIRCLE: Body = { colors: ["red"], sockets: ["circle"], ...PLAIN };
@@ -57,13 +58,13 @@ test("smooth feeds and spiky hurts", () => {
 });
 
 test("mutations: nothing until a second food, then colours, then shapes", () => {
-  const kinds = (body: Body, menu: FoodKind[]) => mutations(body, menu, false).map(kindOf).sort();
+  const kinds = (body: Body, menu: FoodKind[]) => mutations(body, menu, UNMET).map(kindOf).sort();
   expect(kinds(RED_TRIANGLE, MENU.slice(0, 1))).toEqual([]);
   expect(kinds(RED_TRIANGLE, MENU.slice(0, 2))).toEqual(
     [kindOf(BLUE_TRIANGLE), kindOf(RED_BLUE)].sort(),
   );
-  expect(mutations(RED_TRIANGLE, MENU, false).every((b) => b.sockets.length === 1)).toBe(true);
-  expect(mutations(RED_BLUE, MENU, false).some((b) => b.sockets.length === 2)).toBe(true);
+  expect(mutations(RED_TRIANGLE, MENU, UNMET).every((b) => b.sockets.length === 1)).toBe(true);
+  expect(mutations(RED_BLUE, MENU, UNMET).some((b) => b.sockets.length === 2)).toBe(true);
 });
 
 test("a full blob splits into two, or changes into one", () => {
@@ -171,7 +172,9 @@ test("variety is insurance: a mixed colony outlives a tide that guts a specialis
 
 test("tails and awareness are offered once a predator has shown them", () => {
   const parts = (met: boolean) =>
-    mutations(RED_TRIANGLE, MENU, met).filter((next) => next.tails || next.aware);
+    mutations(RED_TRIANGLE, MENU, { ...UNMET, metPredator: met }).filter(
+      (next) => next.tails || next.aware,
+    );
   expect(parts(false)).toEqual([]);
   expect(parts(true).map(({ tails, aware }) => [tails, aware])).toEqual([
     [0, true],
@@ -179,9 +182,11 @@ test("tails and awareness are offered once a predator has shown them", () => {
   ]);
   // A change of diet keeps the parts it already has.
   const seer: Body = { ...RED_TRIANGLE, tails: 1, aware: true };
-  expect(mutations(seer, MENU, true).filter((next) => next.tails === 1 && next.aware)).not.toEqual(
-    [],
-  );
+  expect(
+    mutations(seer, MENU, { ...UNMET, metPredator: true }).filter(
+      (next) => next.tails === 1 && next.aware,
+    ),
+  ).not.toEqual([]);
 });
 
 /** How many of twelve get eaten while a predator hunts for 30 seconds, over several oceans. */
@@ -230,6 +235,48 @@ test("an aware blob only fears predators that eat its colours", () => {
   expect(scared(["yellow"])).toBe(false);
 });
 
+test("whiskers are offered once poison has been about", () => {
+  const offered = (metPoison: boolean) =>
+    mutations(RED_TRIANGLE, MENU, { ...UNMET, metPoison }).filter((next) => next.wary).length;
+  expect(offered(false)).toBe(0);
+  expect(offered(true)).toBe(1);
+  const world = newWorld(seeded(1));
+  world.next = { ...quiet(), tide: 0 };
+  step(world, 1 / 30);
+  expect(world.metPoison).toBe(false); // One food only, so no tide can start.
+  world.next.tide = 0;
+  world.menu.push({ ...world.menu[0]!, color: "blue" });
+  step(world, 1 / 30);
+  expect(world.metPoison).toBe(true);
+});
+
+test("whiskers bristle at poison it would eat, and it takes the food instead", () => {
+  const meet = (body: Body, color: Color = "red") => {
+    const world = newWorld(seeded(1));
+    world.next = quiet();
+    world.menu[0]!.here = false;
+    world.menu[0]!.until = Infinity;
+    world.blobs = [];
+    const blob = addBlob(world, 1000, 450, body);
+    const still = { shape: "triangle", vx: 0, vy: 0, spin: 0 } as const;
+    world.food = [
+      { ...still, x: 1040, y: 450, color, poison: true },
+      { ...still, x: 1090, y: 450, color: "red", poison: false },
+    ];
+    step(world, 1 / 30);
+    const bristling = blob.poison !== null;
+    const bites = new Set<string>();
+    for (let i = 0; i < 5 * 30; i++) {
+      step(world, 1 / 30);
+      for (const { kind } of world.puffs) bites.add(kind);
+    }
+    return { bristling, bites: [...bites] };
+  };
+  expect(meet({ ...RED_TRIANGLE, wary: true })).toEqual({ bristling: true, bites: ["meal"] });
+  expect(meet({ ...RED_TRIANGLE, wary: true }, "blue").bristling).toBe(false);
+  expect(meet(RED_TRIANGLE).bites).toContain("poison");
+});
+
 test("a fast wave feeds the fast", () => {
   const meals = (tails: number) => {
     let total = 0;
@@ -251,9 +298,9 @@ test("a fast wave feeds the fast", () => {
   expect(meals(2)).toBeGreaterThan(meals(0) * 1.2);
 });
 
-test("tails and awareness burn more energy while they are in use", () => {
+test("body parts burn more energy while they are in use", () => {
   /** Energy burned in one second, with food just out of reach or a predator nearby. */
-  const burned = (body: Body, near: "nothing" | "food" | "predator") => {
+  const burned = (body: Body, near: "nothing" | "food" | "predator" | "poison") => {
     const world = newWorld(seeded(1));
     world.next = quiet();
     world.menu[0]!.here = false;
@@ -265,6 +312,10 @@ test("tails and awareness burn more energy while they are in use", () => {
       world.food = [
         { x: 1160, y: 450, color: "red", shape: "triangle", vx: 0, vy: 0, spin: 0, poison: false },
       ];
+    if (near === "poison")
+      world.food = [
+        { x: 1070, y: 450, color: "red", shape: "triangle", vx: 0, vy: 0, spin: 0, poison: true },
+      ];
     if (near === "predator")
       world.predators = [{ x: 1180, y: 450, heading: 0, colors: ["red"], digesting: 9, until: 60 }];
     for (let i = 0; i < 30; i++) step(world, 1 / 30);
@@ -275,6 +326,8 @@ test("tails and awareness burn more energy while they are in use", () => {
   expect(burned(RED_TRIANGLE, "food")).toBeCloseTo(burned(RED_TRIANGLE, "nothing"));
   expect(burned(tailed, "food")).toBeGreaterThan(burned(tailed, "nothing") * 1.5);
   expect(burned(aware, "predator")).toBeGreaterThan(burned(aware, "nothing") * 1.5);
+  const wary: Body = { ...RED_TRIANGLE, wary: true };
+  expect(burned(wary, "poison")).toBeGreaterThan(burned(wary, "nothing") * 1.2);
   // Even at rest they are not quite free.
   expect(burned(tailed, "nothing")).toBeGreaterThan(burned(RED_TRIANGLE, "nothing"));
 });

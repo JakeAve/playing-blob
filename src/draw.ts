@@ -3,6 +3,7 @@ import {
   HEIGHT,
   PREDATOR_RADIUS,
   PUFF_SECONDS,
+  WARY,
   WIDTH,
   fullAt,
   radiusOf,
@@ -115,10 +116,12 @@ export type Look = {
   time?: number;
   /** Where the threat is, if it senses one, in the ocean's own directions. */
   gaze?: number;
+  /** How near the poison it senses is: 0 is none, 1 is touching. */
+  bristle?: number;
 };
 
 export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look) {
-  const { body, radius: r, heading, fullness, eating, time = 0, gaze } = look;
+  const { body, radius: r, heading, fullness, eating, time = 0, gaze, bristle = 0 } = look;
   ctx.save();
   ctx.rotate(heading);
 
@@ -136,6 +139,21 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
       -r * 1.95,
       side * r * 1.5,
     );
+    ctx.stroke();
+  }
+
+  // Whiskers sense poison: short and still when calm, longer and trembling the nearer it is.
+  if (body.wary) {
+    ctx.strokeStyle = paint("select");
+    ctx.lineWidth = r * 0.08;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      if (body.sockets.some((_, s) => (s * 12) / body.sockets.length === i)) continue;
+      const at = (i * Math.PI) / 6 + bristle * 0.06 * Math.sin(time * 22 + i * 2);
+      const tip = r * (1.27 + 0.4 * bristle);
+      ctx.moveTo(Math.cos(at) * r * 1.06, Math.sin(at) * r * 1.06);
+      ctx.lineTo(Math.cos(at) * tip, Math.sin(at) * tip);
+    }
     ctx.stroke();
   }
 
@@ -296,6 +314,10 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
       eating: blob.mouths,
       time: world.time + blob.id,
       gaze: blob.threat ? Math.atan2(blob.threat.y - blob.y, blob.threat.x - blob.x) : undefined,
+      // Fully stretched by half way in, so it shows well before the poison arrives.
+      bristle: blob.poison
+        ? Math.min(1, 2 - (2 * Math.hypot(blob.poison.x - blob.x, blob.poison.y - blob.y)) / WARY)
+        : 0,
     });
     ctx.strokeStyle = paint("select");
     if (blob.change) {
