@@ -89,6 +89,8 @@ export const WALL_PUSH = 1.5;
 /** How many changes of diet, and of body parts, are on offer at once. */
 export const DIET_OFFERS = 3;
 export const PART_OFFERS = 1;
+/** Seconds a species' offers last before a new set is drawn. */
+export const OFFERS_LAST = 30;
 
 // ---- Predators ----
 

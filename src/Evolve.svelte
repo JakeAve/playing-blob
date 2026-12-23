@@ -7,6 +7,7 @@
     from,
     waiting,
     offers,
+    countdown,
     news,
     onchange,
   }: {
@@ -15,6 +16,8 @@
     /** What it will change into once it is full. */
     waiting: Body | null | undefined;
     offers: Body[];
+    /** When the next set of offers comes, in words. */
+    countdown: string;
     news: string;
     onchange: (next: Body) => void;
   } = $props();
@@ -41,6 +44,9 @@
         </button>
       {/each}
     </div>
+    {#if countdown}
+      <p class="muted countdown">{countdown}</p>
+    {/if}
   {/if}
 </section>
 
@@ -74,6 +80,11 @@
   .waiting canvas {
     inline-size: var(--size-target);
     block-size: var(--size-target);
+  }
+  .countdown {
+    margin-block-start: var(--space-2);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
   }
   .waiting {
     margin-block-start: var(--space-2);
