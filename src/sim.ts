@@ -45,8 +45,14 @@ export type Food = FoodKind & {
 export type Stock = FoodKind & { here: boolean; until: number; heading: number; pace: number };
 /** For a while, everything of one color or one shape drifts in as poison. */
 export type Tide = { trait: Color | Shape; until: number };
+/** A body an ancestor took, and the generation that was first to have it. */
+export type Ancestor = { body: Body; generation: number };
 export type Blob = {
   id: number;
+  /** How many splits lie between this blob and the founder it came from, counting the founder. */
+  generation: number;
+  /** Every body down the family, founder first. Twins share it, so it is replaced, never changed. */
+  line: readonly Ancestor[];
   x: number;
   y: number;
   heading: number;
@@ -234,6 +240,8 @@ export function orderChange(world: World, id: number, next: Body) {
 export function addBlob(world: World, x: number, y: number, form: Body): Blob {
   const blob: Blob = {
     id: world.nextId++,
+    generation: 1,
+    line: [{ body: form, generation: 1 }],
     x,
     y,
     heading: world.rng() * Math.PI * 2,
@@ -656,19 +664,24 @@ function reproduce(world: World, blob: Blob) {
   if (blob.energy < fullAt(blob.body)) return;
   world.puffs.push({ x: blob.x, y: blob.y, age: 0, kind: "birth" });
   blob.energy = tune.BIRTH_ENERGY;
+  // Splitting in two makes both halves a new generation.
+  blob.generation++;
   world.cues.push(blob.change ? "evolved" : "split");
   if (blob.change) {
     blob.body = blob.change;
+    blob.line = [...blob.line, { body: blob.body, generation: blob.generation }];
     blob.change = null;
     blob.mouths = blob.body.sockets.map(() => ({ left: 0, color: "red", poison: false }));
   }
   const angle = world.rng() * Math.PI * 2;
-  addBlob(
+  const twin = addBlob(
     world,
     blob.x + Math.cos(angle) * tune.TWIN_GAP,
     blob.y + Math.sin(angle) * tune.TWIN_GAP,
     blob.body,
   );
+  twin.generation = blob.generation;
+  twin.line = blob.line;
 }
 
 function hunt(world: World, hunter: Predator, dt: number) {
