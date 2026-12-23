@@ -1,10 +1,8 @@
 import {
   FOOD_RADIUS,
-  HEIGHT,
   PREDATOR_RADIUS,
   PUFF_SECONDS,
   WARY,
-  WIDTH,
   fullAt,
   radiusOf,
   type Body,
@@ -13,6 +11,7 @@ import {
   type Shape,
   type World,
 } from "./sim";
+import { viewOf } from "./view";
 
 type Paint = (name: string) => string;
 
@@ -282,14 +281,17 @@ function drawPredator(ctx: CanvasRenderingContext2D, paint: Paint, hunter: Preda
 export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: number | null) {
   const ctx = canvas.getContext("2d")!;
   const paint = paintFrom(canvas);
-  const scale = canvas.height / HEIGHT;
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const { upright, scale } = viewOf(canvas.width, canvas.height, world);
 
-  const water = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  // Always light at the top of the screen, so it's painted before the ocean is turned.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const water = ctx.createLinearGradient(0, 0, 0, canvas.height);
   water.addColorStop(0, paint("water-top"));
   water.addColorStop(1, paint("water-deep"));
   ctx.fillStyle = water;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (upright) ctx.setTransform(0, scale, -scale, 0, canvas.width, 0);
+  else ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
   for (const food of world.food) {
     // Quieter than the blobs.

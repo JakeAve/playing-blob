@@ -1,5 +1,5 @@
 // Simulated players, for the tests only.
-import { eats, newWorld, offersFor, orderChange, seeded, step, type World } from "./sim";
+import { eats, newWorld, offersFor, orderChange, seeded, step, type Size, type World } from "./sim";
 
 /** Someone paying attention: evolves a kind for any food that is going to waste. */
 export function adapt(world: World) {
@@ -18,8 +18,9 @@ export function play(
   minutes: number,
   player?: (world: World) => void,
   watch?: (world: World) => void,
+  size?: Size,
 ) {
-  const world = newWorld(seeded(seed));
+  const world = newWorld(seeded(seed), size);
   let late = 0;
   const steps = minutes * 1800;
   for (let i = 0; i < steps; i++) {
