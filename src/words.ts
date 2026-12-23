@@ -39,8 +39,8 @@ export function caption(from: Body, to: Body): Caption {
     };
   if (to.aware !== from.aware)
     return to.aware
-      ? { title: "Eyespots", detail: "Flees predators, but can't eat while fleeing." }
-      : { title: "No eyespots", detail: "Won't see predators, but never stops to flee." };
+      ? { title: "Eyespots", detail: "Spots far food and predators, but can't eat while fleeing." }
+      : { title: "No eyespots", detail: "Misses predators and far food, but never stops to flee." };
   if (to.wary !== from.wary)
     return to.wary
       ? { title: "Cilia", detail: "Tiny hairs that sense poison, but burn more energy near it." }
