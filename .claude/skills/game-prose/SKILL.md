@@ -28,9 +28,8 @@ it is in a few plain words the first time it's offered: "Tiny hairs that sense p
 
 ## Where the words live
 
-- `src/words.ts`: hints and captions. `src/words.test.ts` lists the caption titles.
-- `src/App.svelte`: labels, and `describe` for screen readers.
-- `src/History.svelte`: the history screen.
+- `src/words.ts`: hints, captions, and `describe` for screen readers. `src/words.test.ts` lists the caption titles.
+- `src/*.svelte`: labels, each in the part of the screen it belongs to.
 
 ## Patterns
 

@@ -216,13 +216,6 @@
   .steps > .lit {
     background: var(--color-accent);
   }
-  .sr-only {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
   [aria-checked="true"] > .switch {
     border-color: var(--color-accent);
     background: var(--color-accent);

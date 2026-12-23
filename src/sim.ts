@@ -473,6 +473,29 @@ function record({ time, blobs, species, history }: World) {
   history.push({ time, total: blobs.length, counts });
 }
 
+/** A species with blobs alive right now. */
+export type Living = { id: string; body: Body; count: number };
+
+/** Every living species, most blobs first. */
+export function living({ blobs }: World): Living[] {
+  const found = new Map<string, Living>();
+  for (const { body } of blobs) {
+    const id = kindOf(body);
+    const species = found.get(id);
+    if (species) species.count++;
+    else found.set(id, { id, body, count: 1 });
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+}
+
+/** The blob of a species that will split soonest, leaving any already due to change till last. */
+export function fullest({ blobs }: World, id: string): Blob | undefined {
+  const fullness = (blob: Blob) => blob.energy / fullAt(blob.body);
+  return blobs
+    .filter((blob) => kindOf(blob.body) === id)
+    .sort((a, b) => Number(!!a.change) - Number(!!b.change) || fullness(b) - fullness(a))[0];
+}
+
 function nearest<T extends { x: number; y: number }>(
   from: { x: number; y: number },
   items: T[],

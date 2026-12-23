@@ -1,0 +1,62 @@
+/* What every part of the screen shares. Anything used by one component belongs in it. */
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: var(--leading-normal);
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
+}
+.muted {
+  color: var(--color-text-muted);
+}
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.button {
+  min-block-size: var(--size-target);
+  min-inline-size: var(--size-target);
+  padding: var(--space-1) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+.button[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-pressed);
+}
+.button.accent {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+.button:focus-visible {
+  outline: var(--focus-width) solid var(--color-accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.button.accent:focus-visible {
+  outline-color: var(--color-text-muted);
+}
+/* Touch screens leave the last thing tapped hovering. */
+@media (hover: hover) {
+  .button:hover {
+    border-color: var(--color-accent);
+  }
+}

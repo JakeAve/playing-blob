@@ -43,5 +43,5 @@ It's Svelte and an HTML canvas, built with [Vite+](https://viteplus.dev).
 
 All the rules are in `src/sim.ts`, and every number that sets the feel is in
 `src/tuning.ts`. They run without a browser, so whole games can be simulated in tests. `src/draw.ts`
-paints the ocean and `src/App.svelte` is everything around it. Reading any of these
+paints the ocean and `src/App.svelte` puts the screen together from the parts beside it. Reading any of these
 will spoil the game.
