@@ -6,6 +6,7 @@ import {
   PUFF_SECONDS,
   WIDTH,
   fullAt,
+  isPoison,
   radiusOf,
   type Body,
   type Color,
@@ -226,7 +227,7 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
     ctx.save();
     ctx.translate(food.x, food.y);
     ctx.rotate(food.spin + world.time * 0.3);
-    drawFood(ctx, paint, food, FOOD_RADIUS);
+    drawFood(ctx, paint, { ...food, poison: isPoison(world, food) }, FOOD_RADIUS);
     ctx.restore();
   }
   ctx.globalAlpha = 1;
@@ -262,7 +263,11 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
     ctx.restore();
   }
 
-  for (const hunter of world.predators) drawPredator(ctx, paint, hunter, world.time);
+  for (const hunter of world.predators) {
+    // Rises out of the deep and sinks back into it.
+    ctx.globalAlpha = Math.min(1, (world.time - hunter.from) / 2, (hunter.until - world.time) / 2);
+    drawPredator(ctx, paint, hunter, world.time);
+  }
 
   for (const puff of world.puffs) {
     const t = puff.age / PUFF_SECONDS;

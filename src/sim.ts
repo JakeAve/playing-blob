@@ -9,20 +9,33 @@ export type Color = (typeof COLORS)[number];
 export type Body = { colors: Color[]; sockets: Shape[] };
 export type Rng = () => number;
 
+type Span = readonly [number, number];
+
 export const WIDTH = 2000;
 export const HEIGHT = 900;
 
 // Tuning
 /** For each kind of food in the ocean. */
 const FOOD_PER_SECOND = 2.2;
-/** A new food drifts in once the newest one is this far eaten down... */
-const SCARCE = 0.5;
-/** ...and has had at least this long to be noticed. */
-const FOOD_GAP = 40;
-/** Poison copies a food once this many blobs live on it, and thickens as more do. */
-const POISON_FROM = 6;
-const POISON_GROWTH = 0.02;
-const MAX_POISON = 0.4;
+/**
+ * The ocean's own clocks, as [shortest, longest] seconds. They never look at the
+ * colony: luck is part of natural selection.
+ */
+const FIRST_FOOD: Span = [20, 45];
+const NEW_FOOD_GAP: Span = [40, 130];
+/** How long a food keeps coming, and how long it then stays away. */
+const FOOD_STAY: Span = [90, 260];
+const FOOD_AWAY: Span = [25, 80];
+/** The ocean carries this many foods at once, so losing one matters. */
+const MOST_FOODS = 5;
+const FIRST_TIDE: Span = [100, 200];
+const TIDE_GAP: Span = [50, 160];
+const TIDE_STAY: Span = [15, 40];
+/** Pieces turn one by one over this long, both ways. */
+const TIDE_TURN = 12;
+const FIRST_VISIT: Span = [70, 150];
+const VISIT_GAP: Span = [25, 110];
+const VISIT_STAY: Span = [25, 60];
 const CURRENT = 10;
 export const FOOD_LIFE = 40;
 const BLOB_SPEED = 32;
@@ -31,17 +44,16 @@ const DIGEST = 1.5;
 const BIRTH_ENERGY = 2;
 /** A changed blob keeps more than a newborn, so a new kind has time to find its food. */
 const CHANGED_ENERGY = 3;
-const POISON = 1;
+const POISON = 0.4;
+/** Being poisoned shuts a socket for longer than a meal does. */
+const POISON_DIGEST = 6;
 const PREDATOR_SPEED = 52;
 const PREDATOR_SIGHT = 300;
-const PREDATOR_DIGEST = 2.5;
+const PREDATOR_DIGEST = 5;
 const PREDATOR_ENERGY = 6;
 const PREDATOR_UPKEEP = 0.22;
 /** Below this energy a predator stops being picky about colour. */
 const PREDATOR_HUNGRY = 3;
-/** One predator comes for every this many blobs of a colour. */
-const PREY_PER_PREDATOR = 20;
-const PREDATOR_ARRIVAL = 0.05;
 const START_BLOBS = 5;
 
 export const FOOD_RADIUS = 9;
@@ -54,8 +66,11 @@ export type Food = FoodKind & {
   y: number;
   spin: number;
   age: number;
-  poison: boolean;
 };
+/** A food the ocean has had at least once. `here` while it is drifting in. */
+export type Stock = FoodKind & { here: boolean; until: number };
+/** For a while, everything of one colour or one shape is poison. */
+export type Tide = { trait: Color | Shape; from: number; until: number };
 export type Blob = {
   id: number;
   x: number;
@@ -76,6 +91,8 @@ export type Predator = {
   color: Color;
   energy: number;
   digesting: number;
+  from: number;
+  until: number;
 };
 export type Puff = { x: number; y: number; age: number; kind: "poison" | "death" | "birth" };
 export type World = {
@@ -84,10 +101,15 @@ export type World = {
   nextId: number;
   blobs: Blob[];
   food: Food[];
+  /** Drives the ocean's events alone, so nothing the player does can shift them. */
+  luck: Rng;
   /** Every food in the ocean so far, newest last. */
-  menu: FoodKind[];
+  menu: Stock[];
   menuChanged: number;
+  tide: Tide | null;
   predators: Predator[];
+  /** When the next of each event is due. */
+  next: { food: number; tide: number; visit: number };
   puffs: Puff[];
   offers: Map<string, Body[]>;
 };
@@ -180,69 +202,108 @@ export function addBlob(world: World, x: number, y: number, form: Body): Blob {
 }
 
 /** Food wells up anywhere, so nobody has to queue at the edge of an open ocean. */
-function addFood(world: World, { color, shape }: FoodKind, poison: boolean, age = 0) {
+function addFood(world: World, { color, shape }: FoodKind, age = 0) {
   const { rng } = world;
   const x = rng() * WIDTH;
   const y = rng() * HEIGHT;
-  world.food.push({ x, y, color, shape, poison, age, spin: rng() * Math.PI * 2 });
+  world.food.push({ x, y, color, shape, age, spin: rng() * Math.PI * 2 });
+}
+
+const has = (kind: FoodKind, trait: Color | Shape) => kind.color === trait || kind.shape === trait;
+const between = (rng: Rng, [low, high]: Span) => low + rng() * (high - low);
+const pick = <T>(rng: Rng, items: T[]): T | undefined => items[Math.floor(rng() * items.length)];
+
+/** Pieces turn one by one, so a tide can be seen coming. */
+export function isPoison({ tide, time }: World, food: Food) {
+  if (!tide || !has(food, tide.trait)) return false;
+  const lag = (food.spin / (Math.PI * 2)) * TIDE_TURN;
+  return time >= tide.from + lag && time < tide.until + lag;
 }
 
 /**
- * Bring in a food that differs from one already here by one thing, so there is
- * always a single mutation that reaches it. The first newcomer is a new colour.
+ * Foods, tides and predators come and go by chance. Must never read `world.blobs`.
+ * The one mercy: some clean food is always drifting in somewhere.
  */
-function introduceFood(world: World) {
-  const { menu, rng } = world;
-  const has = (kind: FoodKind) =>
-    menu.some((food) => food.color === kind.color && food.shape === kind.shape);
-  const next = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape }))).filter(
-    (kind) =>
-      !has(kind) &&
-      menu.some(
-        (food) => food.shape === kind.shape || (menu.length > 1 && food.color === kind.color),
-      ),
-  );
-  if (!next.length) return;
-  menu.push(next[Math.floor(rng() * next.length)]!);
-  world.menuChanged = world.time;
-  world.offers.clear();
-}
+function chance(world: World) {
+  const { luck, menu, next, time } = world;
 
-function growFood(world: World, dt: number) {
-  const { rng, menu } = world;
-  for (const kind of menu) {
-    if (rng() < FOOD_PER_SECOND * dt) addFood(world, kind, false);
-    const eaters = world.blobs.filter((blob) => eats(blob.body, kind)).length;
-    const poison = Math.min(MAX_POISON, Math.max(0, eaters - POISON_FROM) * POISON_GROWTH);
-    if (rng() < FOOD_PER_SECOND * poison * dt) addFood(world, kind, true);
+  for (const food of menu) {
+    if (time < food.until) continue;
+    const others = menu.filter((f) => f !== food && f.here);
+    food.here = food.here
+      ? !others.some((f) => !(world.tide && has(f, world.tide.trait)))
+      : others.length < MOST_FOODS;
+    food.until = time + between(luck, food.here ? FOOD_STAY : FOOD_AWAY);
   }
-  const newest = menu.at(-1)!;
-  const left = world.food.filter(
-    (food) => !food.poison && food.color === newest.color && food.shape === newest.shape,
-  ).length;
-  if (
-    world.time - world.menuChanged > FOOD_GAP &&
-    left < FOOD_PER_SECOND * FOOD_LIFE * SCARCE &&
-    world.blobs.length
-  )
-    introduceFood(world);
+
+  if (time >= next.food) {
+    next.food = time + between(luck, NEW_FOOD_GAP);
+    // Always one step from a food already seen, so a single mutation reaches it.
+    // The first newcomer is a new colour.
+    const options = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape }))).filter(
+      (kind) =>
+        !menu.some((f) => f.color === kind.color && f.shape === kind.shape) &&
+        menu.some((f) => f.shape === kind.shape || (menu.length > 1 && f.color === kind.color)),
+    );
+    const kind = menu.filter((f) => f.here).length < MOST_FOODS && pick(luck, options);
+    if (kind) {
+      menu.push({ ...kind, here: true, until: time + between(luck, FOOD_STAY) });
+      world.menuChanged = time;
+      world.offers.clear();
+    }
+  }
+
+  if (world.tide && time >= world.tide.until + TIDE_TURN) world.tide = null;
+  if (time >= next.tide) {
+    const here = menu.filter((food) => food.here);
+    const traits = [...COLORS, ...SHAPES].filter(
+      (trait) => here.some((f) => has(f, trait)) && here.some((f) => !has(f, trait)),
+    );
+    const trait = pick(luck, traits);
+    const until = time + TIDE_TURN + between(luck, TIDE_STAY);
+    if (trait) world.tide = { trait, from: time, until };
+    next.tide = until + between(luck, TIDE_GAP);
+  }
+
+  world.predators = world.predators.filter((hunter) => time < hunter.until);
+  if (time >= next.visit) {
+    next.visit = time + between(luck, VISIT_GAP);
+    world.predators.push({
+      x: luck() * WIDTH,
+      y: luck() * HEIGHT,
+      heading: luck() * Math.PI * 2,
+      color: pick(luck, [...COLORS])!,
+      energy: PREDATOR_ENERGY,
+      digesting: PREDATOR_DIGEST,
+      from: time,
+      until: time + between(luck, VISIT_STAY),
+    });
+  }
 }
 
 export function newWorld(rng: Rng): World {
+  const luck = seeded(rng() * 2 ** 32);
   const world: World = {
     rng,
+    luck,
     time: 0,
     nextId: 1,
     blobs: [],
     food: [],
-    menu: [{ color: "red", shape: "triangle" }],
+    menu: [{ color: "red", shape: "triangle", here: true, until: between(luck, FOOD_STAY) }],
     menuChanged: 0,
+    tide: null,
     predators: [],
+    next: {
+      food: between(luck, FIRST_FOOD),
+      tide: between(luck, FIRST_TIDE),
+      visit: between(luck, FIRST_VISIT),
+    },
     puffs: [],
     offers: new Map(),
   };
   for (let i = 0; i < FOOD_PER_SECOND * FOOD_LIFE; i++)
-    addFood(world, world.menu[0]!, false, rng() * FOOD_LIFE);
+    addFood(world, world.menu[0]!, rng() * FOOD_LIFE);
   for (let i = 0; i < START_BLOBS; i++)
     addBlob(world, 380 + i * 60, HEIGHT * 0.4, { colors: ["red"], sockets: ["triangle"] });
   return world;
@@ -327,9 +388,14 @@ function feed(world: World, blob: Blob, dt: number) {
 
   if (!target) return;
   if (Math.hypot(target.x - blob.x, target.y - blob.y) > radiusOf(blob) + FOOD_RADIUS) return;
-  blob.mouths[open(target.shape)] = { left: DIGEST, color: target.color, poison: target.poison };
+  const poison = isPoison(world, target);
+  blob.mouths[open(target.shape)] = {
+    left: poison ? POISON_DIGEST : DIGEST,
+    color: target.color,
+    poison,
+  };
   world.food.splice(world.food.indexOf(target), 1);
-  if (target.poison) {
+  if (poison) {
     blob.energy -= POISON;
     world.puffs.push({ x: blob.x, y: blob.y, age: 0, kind: "poison" });
   } else {
@@ -382,7 +448,9 @@ export function step(world: World, dt: number) {
     food.age += dt;
   }
   world.food = world.food.filter((food) => food.age < FOOD_LIFE && food.y < HEIGHT + FOOD_RADIUS);
-  growFood(world, dt);
+  chance(world);
+  for (const kind of world.menu)
+    if (kind.here && rng() < FOOD_PER_SECOND * dt) addFood(world, kind);
 
   for (const blob of world.blobs) feed(world, blob, dt);
   pushApart(world.blobs);
@@ -403,27 +471,6 @@ export function step(world: World, dt: number) {
   }
   // Newborns join the end of the list, never full, so growing it here is safe.
   for (const blob of world.blobs) reproduce(world, blob);
-
-  world.predators = world.predators.filter((hunter) => {
-    if (hunter.energy > 0) return true;
-    world.puffs.push({ x: hunter.x, y: hunter.y, age: 0, kind: "death" });
-    return false;
-  });
-  for (const color of COLORS) {
-    const prey = world.blobs.filter((blob) => blob.body.colors.includes(color));
-    const hunters = world.predators.filter((hunter) => hunter.color === color).length;
-    const room = Math.floor(prey.length / PREY_PER_PREDATOR) - hunters;
-    if (room <= 0 || rng() >= PREDATOR_ARRIVAL * dt) continue;
-    world.predators.push({
-      // Arrives from below, somewhere under its prey.
-      x: prey[Math.floor(rng() * prey.length)]!.x,
-      y: HEIGHT - PREDATOR_RADIUS,
-      heading: -Math.PI / 2,
-      color,
-      energy: PREDATOR_ENERGY,
-      digesting: 0,
-    });
-  }
 
   for (const puff of world.puffs) puff.age += dt;
   world.puffs = world.puffs.filter((puff) => puff.age < PUFF_SECONDS);
