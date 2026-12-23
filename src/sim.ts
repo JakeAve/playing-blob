@@ -137,6 +137,21 @@ export const kindOf = ({ colors, sockets, tails, aware, wary }: Body) => {
   const extra = `${tails || ""}${aware ? "A" : ""}${wary ? "W" : ""}`;
   return `${initials(colors)}-${initials(sockets)}${extra && `-${extra}`}`;
 };
+/** The body a species id spells out. Throws unless `kindOf` could have written it. */
+export function bodyOf(kind: string): Body {
+  const [colors = "", sockets = "", extra = ""] = kind.split("-");
+  const spelled = (trait: string, initials: string) => initials.includes(trait[0]!.toUpperCase());
+  const body: Body = {
+    colors: COLORS.filter((color) => spelled(color, colors)),
+    sockets: SHAPES.filter((shape) => spelled(shape, sockets)),
+    tails: Number.parseInt(extra) || 0,
+    aware: extra.includes("A"),
+    wary: extra.includes("W"),
+  };
+  const possible = body.colors.length && body.sockets.length && body.tails <= tune.MAX_TAILS;
+  if (!possible || kindOf(body) !== kind) throw new Error(`No such species: ${kind}`);
+  return body;
+}
 const extras = (body: Body) => body.colors.length + body.sockets.length - 2;
 const parts = (body: Body) => body.tails + Number(body.aware) + Number(body.wary);
 export const speedOf = (body: Body) => tune.BLOB_SPEED * (1 + tune.TAIL * body.tails);
@@ -471,7 +486,7 @@ export function resize(world: World, { width, height }: Size) {
   Object.assign(world, { width, height });
 }
 
-function record({ time, blobs, species, history }: World) {
+export function record({ time, blobs, species, history }: World) {
   const counts = new Map<string, number>();
   for (const { body } of blobs) {
     const id = kindOf(body);

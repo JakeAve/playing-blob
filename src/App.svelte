@@ -11,6 +11,7 @@
   import { mixer } from "./mixer.svelte";
   import PauseMenu from "./PauseMenu.svelte";
   import { load, save } from "./save";
+  import { saveGame } from "./session";
   import Sheet, { type Stop } from "./Sheet.svelte";
   import {
     fullest,
@@ -38,11 +39,14 @@
   const SPEEDS = [1, 3];
   /** How long a new food is news, in seconds. */
   const NEWS = 15;
+  /** How often the game is saved, in milliseconds. */
+  const SAVE_EVERY = 5000;
   const sound = mixer();
 
   // The world changes every frame, so it stays a plain object. The panel reads
   // this snapshot, taken a few times a second.
-  let world = newWorld(Math.random);
+  let { world: opened, id, how }: { world: World; id: string; how: "new" | "resumed" } = $props();
+  let world = untrack(() => opened);
   let species = $state.raw<Living[]>([]);
   let population = $state(0);
   let most = $state(0);
@@ -65,8 +69,15 @@
     `${lost ? "That species died out. " : ""}${arrival ? "New food is drifting in." : ""}`,
   );
 
-  // Everything here moves, so people who prefer less motion start paused.
-  let paused = $state(matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // Everything here moves, so people who prefer less motion start paused. So does a resumed ocean,
+  // unless nothing in it is left to hold still for.
+  let paused = $state(
+    untrack(
+      () =>
+        opened.blobs.length > 0 &&
+        (how === "resumed" || matchMedia("(prefers-reduced-motion: reduce)").matches),
+    ),
+  );
   let speed = $state(1);
   /** The ocean whose history is on show. It holds still meanwhile. */
   let reading = $state.raw<World | null>(null);
@@ -101,7 +112,7 @@
     arrival = world.menu.length > 1 && world.time - world.menuChanged < NEWS;
     const before = population;
     population = world.blobs.length;
-    most = Math.max(most, population);
+    most = world.history.reduce((best, census) => Math.max(best, census.total), 0);
     trend = trendOf(world.history);
     if (before && !population) {
       sound.hear("over");
@@ -180,17 +191,26 @@
     speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!;
   }
 
-  function restart() {
-    world = newWorld(Math.random, world);
+  const keep = () => saveGame(id, world);
+
+  /** Swaps in another ocean under the same save. */
+  function begin(next: World) {
+    history.replaceState(null, "", location.pathname + location.search);
+    // The ocean on show already has the canvas's shape.
+    resize(next, world);
+    world = next;
+    keep();
     paused = calm.current;
     menu = false;
     panel = "low";
     chosen = null;
     lost = false;
-    population = most = 0;
+    population = 0;
     snapshot();
     viewport.focus();
   }
+
+  const restart = () => begin(newWorld(Math.random, world));
 
   function live(canvas: HTMLCanvasElement) {
     ocean = canvas;
@@ -200,6 +220,7 @@
     let last = performance.now();
     let owed = 0;
     let sinceSnapshot = 0;
+    let saved = last;
     let lift = 0;
     /** Lifts the ocean just enough that the open panel doesn't cover the chosen blob. */
     const liftFor = (elapsed: number) => {
@@ -232,6 +253,10 @@
         sinceSnapshot = 0;
         snapshot();
       }
+      if (now - saved >= SAVE_EVERY) {
+        saved = now;
+        keep();
+      }
       liftFor(elapsed);
       drawOcean(canvas, world, chosen?.id ?? null);
       frame = requestAnimationFrame(loop);
@@ -254,7 +279,8 @@
   }
 </script>
 
-<svelte:window onpointerup={sound.wake} onkeydown={sound.wake} />
+<svelte:window onpointerup={sound.wake} onkeydown={sound.wake} onpagehide={keep} />
+<svelte:document onvisibilitychange={() => document.hidden && keep()} />
 
 <main class={{ paused: paused && !menu }}>
   <TopBar
@@ -334,7 +360,7 @@
   /* The ocean fills the window, and the rest floats over it. */
   main {
     position: relative;
-    overflow: hidden;
+    overflow: clip;
     block-size: 100dvh;
     background: var(--color-water-deep);
     user-select: none;

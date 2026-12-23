@@ -10,11 +10,22 @@ export function load(key: string): unknown {
   }
 }
 
-export function save(key: string, value: unknown) {
+/** False if it is only remembered until the page closes. */
+export function save(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Remembered until the page closes.
+    return false;
+  }
+}
+
+/** Every key that starts this way. */
+export function keys(prefix: string): string[] {
+  try {
+    return Object.keys(localStorage).filter((key) => key.startsWith(prefix));
+  } catch {
+    return [];
   }
 }
 
