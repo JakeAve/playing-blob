@@ -24,8 +24,10 @@ function kept(world: World) {
     metPoison,
     next,
     famineUntil,
-    blobs: world.blobs.map(({ x, y, heading, body, energy, change }) => {
+    blobs: world.blobs.map(({ x, y, heading, body, energy, change, generation, line }) => {
       return {
+        generation,
+        line,
         x,
         y,
         heading,

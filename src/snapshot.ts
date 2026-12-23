@@ -40,8 +40,13 @@ export type Packed = {
   width: number;
   height: number;
   time: number;
-  /** x, y, heading, species, energy, the species it will change to. */
-  blobs: [number, number, number, string, number, string | null][];
+  /**
+   * x, y, heading, species, energy, the species it will change to, generation, which of `lines` is
+   * its family. Early saves stop before generation.
+   */
+  blobs: [number, number, number, string, number, string | null, number?, number?][];
+  /** Each family line once, however many blobs share it: species, first generation to have it. */
+  lines?: [string, number][][];
   /** x, y, vx, vy, color, shape, poison. */
   food: [number, number, number, number, Color, Shape, boolean][];
   /** color, shape, here, until, heading, pace. */
@@ -77,19 +82,28 @@ const clock = (time: number): Clock => (time === Infinity ? null : fine(time));
 
 export function pack(world: World): Packed {
   const { next, tide, offers } = world;
+  // Twins share one line, so each is written once.
+  const lines = new Map(
+    [...new Set(world.blobs.map(({ line }) => line))].map((line, i) => [line, i]),
+  );
   return {
     v: VERSION,
     width: tenth(world.width),
     height: tenth(world.height),
     time: fine(world.time),
-    blobs: world.blobs.map(({ x, y, heading, body, energy, change }) => [
+    blobs: world.blobs.map(({ x, y, heading, body, energy, change, generation, line }) => [
       tenth(x),
       tenth(y),
       fine(heading),
       kindOf(body),
       fine(energy),
       change && kindOf(change),
+      generation,
+      lines.get(line),
     ]),
+    lines: [...lines.keys()].map((line) =>
+      line.map(({ body, generation }): [string, number] => [kindOf(body), generation]),
+    ),
     food: world.food.map(({ x, y, vx, vy, color, shape, poison }) => [
       tenth(x),
       tenth(y),
@@ -222,12 +236,26 @@ export function unpack(data: unknown): World {
     species: new Map(),
     history: [],
   };
-  for (const [x, y, heading, kind, energy, change] of list(packed.blobs, MOST_BLOBS))
-    Object.assign(addBlob(world, number(x), number(y), bodyOf(kind)), {
-      heading: number(heading),
-      energy: number(energy),
-      change: change === null ? null : bodyOf(change),
-    });
+  const lines = list(packed.lines ?? [], MOST_BLOBS).map((line) =>
+    list(line, MOST_LISTED).map(([kind, generation]) => ({
+      body: bodyOf(kind),
+      generation: number(generation, 1),
+    })),
+  );
+  for (const [x, y, heading, kind, energy, change, generation, at] of list(
+    packed.blobs,
+    MOST_BLOBS,
+  )) {
+    const blob = addBlob(world, number(x), number(y), bodyOf(kind));
+    blob.heading = number(heading);
+    blob.energy = number(energy);
+    blob.change = change === null ? null : bodyOf(change);
+    if (generation === undefined) continue;
+    blob.generation = number(generation, 1);
+    const line = lines[number(at, 0)];
+    if (!line?.length) throw new Error(`No such family line: ${String(at)}`);
+    blob.line = line;
+  }
   record(world);
   return world;
 }
