@@ -41,3 +41,11 @@ test("no countdown when there is nothing else to offer", () => {
   offersFor(world, world.blobs[0]!.body);
   expect(newOptions(offersLeft(world, world.blobs[0]!.body))).toBe("");
 });
+
+test("a set nobody saw doesn't use up a turn", () => {
+  const world = seen();
+  offersFor(world, BODY, false);
+  expect(world.offered.size).toBe(0);
+  offersFor(world, BODY);
+  expect(world.offered.size).toBeGreaterThan(0);
+});

@@ -111,7 +111,7 @@ export type World = Size & {
   cues: Cue[];
   /** What each species is offered, and until when. */
   offers: Map<string, { bodies: Body[]; until: number }>;
-  /** When each change was last offered to each species. */
+  /** When each species' player last had each change on show. */
   offered: Map<string, number>;
   /** Every species so far by id, in order of first appearance. */
   species: Map<string, Body>;
@@ -194,14 +194,18 @@ export function mutations(
 /**
  * Up to three changes of diet and one of body parts, so neither crowds out the other.
  * They last until one is used or their time is up. Whatever has gone longest without
- * being offered comes first, so every change gets its turn.
+ * being on show comes first, so every change gets its turn. Say when nobody is looking.
  */
-export function offersFor(world: World, parent: Body): Body[] {
+export function offersFor(world: World, parent: Body, onShow = true): Body[] {
   const key = kindOf(parent);
-  const held = world.offers.get(key);
-  if (held && world.time < held.until) return held.bodies;
-  const pool = mutations(parent, world.menu, world);
   const seen = (next: Body) => `${key}>${kindOf(next)}`;
+  const show = (bodies: Body[]) => {
+    if (onShow) for (const next of bodies) world.offered.set(seen(next), world.time);
+    return bodies;
+  };
+  const held = world.offers.get(key);
+  if (held && world.time < held.until) return show(held.bodies);
+  const pool = mutations(parent, world.menu, world);
   const draw = (from: Body[], count: number) => {
     const picked = from
       .map((next) => ({ next, at: world.offered.get(seen(next)) ?? -1, tie: world.rng() }))
@@ -219,11 +223,10 @@ export function offersFor(world: World, parent: Body): Body[] {
       tune.PART_OFFERS,
     ),
   ];
-  for (const next of bodies) world.offered.set(seen(next), world.time);
   // With nothing left over, a new set would be the same one, so this one stays.
   const until = bodies.length < pool.length ? world.time + tune.OFFERS_LAST : Infinity;
   world.offers.set(key, { bodies, until });
-  return bodies;
+  return show(bodies);
 }
 
 /** Seconds of play until a species gets new offers. Infinity when there are none to come. */

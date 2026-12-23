@@ -124,12 +124,10 @@
 
   function show(blob: Blob) {
     lost = false;
-    const same = chosen && kindOf(chosen.body) === kindOf(blob.body);
     const { id, body, generation, line, change: waiting } = blob;
     chosen = { id, body, generation, line, waiting };
-    // A new set counts as offered, so don't draw one that nobody can see.
-    if (waiting) offers = [];
-    else if (panel === "open" || !same || !offers.length) offers = offersFor(world, body);
+    // Waiting blobs show no cards, and a lowered panel shows none either.
+    offers = waiting ? [] : offersFor(world, body, panel === "open");
     // In real seconds, so it counts true at any speed.
     countdown = newOptions(offersLeft(world, body) / speed);
   }
