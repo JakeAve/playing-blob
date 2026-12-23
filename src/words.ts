@@ -17,13 +17,14 @@ const list = new Intl.ListFormat("en-US");
 const and = (items: string[]) => list.format(items);
 
 /** What a body looks like, for those who can't see it. */
-export function describe({ colors, sockets, tails, aware, wary }: Body) {
+export function describe({ colors, sockets, tails, aware, wary, splitting }: Body) {
   return [
     `${and(colors)} body`,
     `${and(sockets)} ${sockets.length === 1 ? "receptor" : "receptors"}`,
     ...(tails ? [tails === 1 ? "one flagellum" : `${tails} flagella`] : []),
     ...(aware ? ["eyespots"] : []),
     ...(wary ? ["cilia"] : []),
+    ...(splitting ? [splitting === "vacuole" ? "a vacuole" : splitting] : []),
   ].join(", ");
 }
 
@@ -56,6 +57,16 @@ export function caption(from: Body, to: Body): Caption {
     return to.wary
       ? { title: "Cilia", detail: "Tiny hairs that sense poison, but burn more energy near it." }
       : { title: "No cilia", detail: "Eats poison again, but burns less energy." };
+
+  if (to.splitting !== from.splitting) {
+    if (to.splitting === "budding")
+      return { title: "Budding", detail: "Splits sooner, but new blobs starve faster." };
+    if (to.splitting === "vacuole")
+      return { title: "Vacuole", detail: "Stores food to outlast hunger, but splits later." };
+    return from.splitting === "budding"
+      ? { title: "No budding", detail: "New blobs last longer, but it splits later." }
+      : { title: "No vacuole", detail: "Splits sooner, but stores less food." };
+  }
 
   const added = <T>(more: T[], fewer: T[]) => more.find((trait) => !fewer.includes(trait));
   const color = added(to.colors, from.colors);

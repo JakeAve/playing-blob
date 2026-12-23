@@ -17,6 +17,8 @@ Use these words in anything a player sees or hears. The code keeps its older nam
 | cilia                   | whiskers                          | `wary`            |
 | flagellum, two flagella | tail (except to explain the word) | `tails`           |
 | eyespots                | eyes, awareness                   | `aware`           |
+| budding                 | fast splitting                    | `splitting`       |
+| vacuole                 | storage, fat                      | `splitting`       |
 | species                 | kind, type                        | `kindOf`, `kinds` |
 | blob                    | cell, creature                    | `Blob`            |
 | evolve, change          | mutate, upgrade                   | `orderChange`     |

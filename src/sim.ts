@@ -8,6 +8,9 @@ export const SHAPES = ["triangle", "circle", "square"] as const;
 export type Shape = (typeof SHAPES)[number];
 export const COLORS = ["red", "blue", "yellow"] as const;
 export type Color = (typeof COLORS)[number];
+/** Budding splits sooner into weaker blobs. A vacuole stores more, and splits later into stronger ones. */
+export const SPLITTINGS = ["budding", "vacuole"] as const;
+export type Splitting = (typeof SPLITTINGS)[number];
 /**
  * Eats anything whose color is one of `colors` and whose shape is one of `sockets`.
  * Tails make it faster. An aware one senses predators coming and food from farther off, a wary
@@ -19,6 +22,8 @@ export type Body = {
   tails: number;
   aware: boolean;
   wary: boolean;
+  /** Null on a blob that splits the ordinary way. */
+  splitting: Splitting | null;
 };
 export type Rng = () => number;
 
@@ -131,10 +136,10 @@ export function seeded(seed: number): Rng {
 
 export const eats = ({ colors, sockets }: Body, { color, shape }: FoodKind) =>
   colors.includes(color) && sockets.includes(shape);
-/** A species id spelled out from its traits, like RB-T-2AW, so the same traits always share one. */
-export const kindOf = ({ colors, sockets, tails, aware, wary }: Body) => {
+/** A species id spelled out from its traits, like RB-T-2AWV, so the same traits always share one. */
+export const kindOf = ({ colors, sockets, tails, aware, wary, splitting }: Body) => {
   const initials = (traits: string[]) => traits.map((trait) => trait[0]!.toUpperCase()).join("");
-  const extra = `${tails || ""}${aware ? "A" : ""}${wary ? "W" : ""}`;
+  const extra = `${tails || ""}${aware ? "A" : ""}${wary ? "W" : ""}${splitting ? initials([splitting]) : ""}`;
   return `${initials(colors)}-${initials(sockets)}${extra && `-${extra}`}`;
 };
 /** The body a species id spells out. Throws unless `kindOf` could have written it. */
@@ -147,6 +152,7 @@ export function bodyOf(kind: string): Body {
     tails: Number.parseInt(extra) || 0,
     aware: extra.includes("A"),
     wary: extra.includes("W"),
+    splitting: SPLITTINGS.find((splitting) => spelled(splitting, extra)) ?? null,
   };
   const possible = body.colors.length && body.sockets.length && body.tails <= tune.MAX_TAILS;
   if (!possible || kindOf(body) !== kind) throw new Error(`No such species: ${kind}`);
@@ -158,22 +164,33 @@ export const speedOf = (body: Body) => tune.BLOB_SPEED * (1 + tune.TAIL * body.t
 /** Every extra part costs more to keep up. */
 export const upkeep = (body: Body) =>
   tune.UPKEEP + tune.DIET_UPKEEP * extras(body) + tune.PART_UPKEEP * parts(body);
-export const fullAt = (body: Body) => tune.FULL + tune.DIET_FULL * extras(body);
+/** What each half of a split starts with. */
+const birthEnergy = ({ splitting }: Body) =>
+  splitting === "budding"
+    ? tune.BUD_ENERGY
+    : splitting === "vacuole"
+      ? tune.VACUOLE_ENERGY
+      : tune.BIRTH_ENERGY;
+export const fullAt = (body: Body) => 2 * birthEnergy(body) + tune.DIET_FULL * extras(body);
+/** When this blob splits. One that is changing also needs enough for two of its new species. */
+export const splitsAt = ({ body, change }: Pick<Blob, "body" | "change">) =>
+  Math.max(fullAt(body), change ? 2 * birthEnergy(change) : 0);
 /** Blobs swell as they fill, so hunger is visible. */
 export const radiusOf = (blob: Blob) =>
-  tune.EMPTY_RADIUS + tune.SWELL * Math.max(0, Math.min(1, blob.energy / fullAt(blob.body)));
+  tune.EMPTY_RADIUS + tune.SWELL * Math.max(0, Math.min(1, blob.energy / splitsAt(blob)));
 
 /**
  * Every body one mutation away, using only what has been seen in the ocean: colors and
- * shapes from food, tails and awareness from predators, cilia from poison.
+ * shapes from food, tails and awareness from predators, cilia from poison, budding and vacuoles
+ * from famine.
  * Extra colors come first: a second socket needs a body with at least two colors.
  */
 export function mutations(
   body: Body,
   menu: FoodKind[],
-  { metPredator, metPoison }: Pick<World, "metPredator" | "metPoison">,
+  { metPredator, metPoison, famineUntil }: Pick<World, "metPredator" | "metPoison" | "famineUntil">,
 ): Body[] {
-  const { colors, sockets, tails, aware, wary } = body;
+  const { colors, sockets, tails, aware, wary, splitting } = body;
   const seenColors = COLORS.filter((color) => menu.some((food) => food.color === color));
   const seenShapes = SHAPES.filter((shape) => menu.some((food) => food.shape === shape));
   const found = new Map<string, Body>();
@@ -199,6 +216,8 @@ export function mutations(
   }
   if (tails) add({ tails: tails - 1 });
   if (metPoison) add({ wary: !wary });
+  if (famineUntil) for (const other of SPLITTINGS) add({ splitting: other });
+  if (splitting) add({ splitting: null });
   found.delete(kindOf(body));
   return [...found.values()];
 }
@@ -216,7 +235,8 @@ export function offersFor(world: World, parent: Body): Body[] {
       Array.from({ length: Math.min(count, from.length) }, () =>
         from.splice(Math.floor(world.rng() * from.length), 1),
       ).flat();
-    const samePart = (next: Body) => parts(next) === parts(parent);
+    const samePart = (next: Body) =>
+      parts(next) === parts(parent) && next.splitting === parent.splitting;
     offers = [
       ...draw(pool.filter(samePart), tune.DIET_OFFERS),
       ...draw(
@@ -246,7 +266,7 @@ export function addBlob(world: World, x: number, y: number, form: Body): Blob {
     y,
     heading: world.rng() * Math.PI * 2,
     body: form,
-    energy: tune.BIRTH_ENERGY,
+    energy: birthEnergy(form),
     mouths: form.sockets.map(() => ({ left: 0, color: "red", poison: false })),
     change: null,
     threat: null,
@@ -363,6 +383,7 @@ function chance(world: World) {
   }
 
   if (time >= next.famine) {
+    if (!world.famineUntil) world.offers.clear();
     world.famineUntil = time + between(luck, tune.FAMINE_STAY);
     next.famine = world.famineUntil + between(luck, tune.FAMINE_GAP);
   }
@@ -470,6 +491,7 @@ export function newWorld(
       tails: 0,
       aware: false,
       wary: false,
+      splitting: null,
     });
   record(world);
   return world;
@@ -513,7 +535,7 @@ export function living({ blobs }: World): Living[] {
 
 /** The blob of a species that will split soonest, leaving any already due to change till last. */
 export function fullest({ blobs }: World, id: string): Blob | undefined {
-  const fullness = (blob: Blob) => blob.energy / fullAt(blob.body);
+  const fullness = (blob: Blob) => blob.energy / splitsAt(blob);
   return blobs
     .filter((blob) => kindOf(blob.body) === id)
     .sort((a, b) => Number(!!a.change) - Number(!!b.change) || fullness(b) - fullness(a))[0];
@@ -661,9 +683,8 @@ function feed(world: World, blob: Blob, dt: number) {
 }
 
 function reproduce(world: World, blob: Blob) {
-  if (blob.energy < fullAt(blob.body)) return;
+  if (blob.energy < splitsAt(blob)) return;
   world.puffs.push({ x: blob.x, y: blob.y, age: 0, kind: "birth" });
-  blob.energy = tune.BIRTH_ENERGY;
   // Splitting in two makes both halves a new generation.
   blob.generation++;
   world.cues.push(blob.change ? "evolved" : "split");
@@ -673,6 +694,7 @@ function reproduce(world: World, blob: Blob) {
     blob.change = null;
     blob.mouths = blob.body.sockets.map(() => ({ left: 0, color: "red", poison: false }));
   }
+  blob.energy = birthEnergy(blob.body);
   const angle = world.rng() * Math.PI * 2;
   const twin = addBlob(
     world,
