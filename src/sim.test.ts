@@ -438,3 +438,27 @@ test("eyespots find food farther off", () => {
   expect(found(true)).toBe(true);
   expect(found(false)).toBe(false);
 });
+
+test("a split makes both halves a new generation, and only a change adds to the line", () => {
+  const world = newWorld(seeded(1));
+  Object.assign(world, { blobs: [], food: [], next: quiet() });
+  const blob = addBlob(world, 500, 500, RED_TRIANGLE);
+  const split = () => {
+    blob.energy = fullAt(blob.body) + 1;
+    step(world, 0.001);
+    return world.blobs.at(-1)!;
+  };
+
+  const first = split();
+  expect([blob.generation, first.generation]).toEqual([2, 2]);
+  expect(first.line).toEqual([{ body: RED_TRIANGLE, generation: 1 }]);
+
+  orderChange(world, blob.id, RED_CIRCLE);
+  const second = split();
+  expect(second.generation).toBe(3);
+  expect(second.line).toEqual([
+    { body: RED_TRIANGLE, generation: 1 },
+    { body: RED_CIRCLE, generation: 3 },
+  ]);
+  expect(first.line).toHaveLength(1);
+});
