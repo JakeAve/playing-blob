@@ -67,7 +67,7 @@ test("mutations: nothing until a second food, then colors, then shapes", () => {
   expect(mutations(RED_BLUE, MENU, UNMET).some((b) => b.sockets.length === 2)).toBe(true);
 });
 
-test("a full blob splits into two, or changes into one", () => {
+test("a full blob splits into two, both changed if it was asked to", () => {
   const world = newWorld(seeded(1));
   world.food = [];
   const [splits, changes] = world.blobs;
@@ -76,7 +76,7 @@ test("a full blob splits into two, or changes into one", () => {
   orderChange(world, changes!.id, BLUE_TRIANGLE);
   step(world, 1 / 30);
   expect(world.blobs.map((b) => kindOf(b.body)).sort()).toEqual(
-    [BLUE_TRIANGLE, RED_TRIANGLE, RED_TRIANGLE].map(kindOf).sort(),
+    [BLUE_TRIANGLE, BLUE_TRIANGLE, RED_TRIANGLE, RED_TRIANGLE].map(kindOf).sort(),
   );
 });
 

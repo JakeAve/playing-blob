@@ -94,8 +94,6 @@ const BLOB_SIGHT = 170;
 const EYE_SIGHT = 280;
 const DIGEST = 1.5;
 const BIRTH_ENERGY = 2;
-/** A changed blob keeps more than a newborn, so a new kind has time to find its food. */
-const CHANGED_ENERGY = 3;
 const POISON = 0.4;
 /** Being poisoned shuts a socket for longer than a meal does. */
 const POISON_DIGEST = 6;
@@ -138,7 +136,7 @@ export type Blob = {
   energy: number;
   /** What each socket is digesting, if anything. */
   mouths: { left: number; color: Color; poison: boolean }[];
-  /** The body this blob becomes when it fills up, instead of splitting. */
+  /** The body this blob and its twin take when it next fills up and splits. */
   change: Body | null;
   /** The predator it has seen and is fleeing. */
   threat: Predator | null;
@@ -288,7 +286,7 @@ export function offersFor(world: World, parent: Body): Body[] {
   return offers;
 }
 
-/** Ask one blob to change, rather than split, the next time it is full. */
+/** Ask one blob to split into two changed blobs the next time it is full. */
 export function orderChange(world: World, id: number, next: Body) {
   const blob = world.blobs.find((b) => b.id === id);
   if (!blob || blob.change) return;
@@ -674,9 +672,7 @@ function reproduce(world: World, blob: Blob) {
   if (blob.change) {
     blob.body = blob.change;
     blob.change = null;
-    blob.energy = CHANGED_ENERGY;
     blob.mouths = blob.body.sockets.map(() => ({ left: 0, color: "red", poison: false }));
-    return;
   }
   const angle = world.rng() * Math.PI * 2;
   addBlob(world, blob.x + Math.cos(angle) * 24, blob.y + Math.sin(angle) * 24, blob.body);

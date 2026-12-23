@@ -27,8 +27,8 @@ npm install
 npm run dev
 ```
 
-Tap a blob, then pick what it should become. The next time it's full, it changes
-instead of splitting. If the whole colony dies out, you can start again in a new ocean.
+Tap a blob, then pick what it should become. The next time it's full, it splits
+in two, and both belong to the new species. If the whole colony dies out, you can start again in a new ocean.
 
 ## Work on it
 

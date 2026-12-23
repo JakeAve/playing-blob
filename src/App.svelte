@@ -324,7 +324,7 @@
           {lost ? "That species died out. " : ""}{arrival ? "New food is drifting in." : ""}
         </p>
         {#if !chosen}
-          <p class="muted">Tap a blob to evolve it. When it's full, it will change instead of splitting.</p>
+          <p class="muted">Tap a blob to evolve it. When it's full, it will split in two as a new species.</p>
         {:else if chosen.waiting}
           <div class="row">
             <div class="portrait" role="img" aria-label={describe(chosen.waiting)}>
