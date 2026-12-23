@@ -15,7 +15,8 @@ import {
   type Shape,
   type World,
 } from "./sim";
-import { OFFERS_LAST } from "./tuning";
+import { DIET_OFFERS, OFFERS_LAST, PART_OFFERS } from "./tuning";
+import { NOTES } from "./words";
 
 /** Goes up only when old data can't be read any more. New fields get defaults instead. */
 const VERSION = 1;
@@ -31,6 +32,12 @@ const FOOD_KINDS = COLORS.length * SHAPES.length;
 const LONGEST_SIDE = 1e5;
 /** Past this, a clock is too coarse to notice a step. */
 const LARGEST = 1e9;
+
+/** A link comes from a stranger, so it gets tighter limits than a save. */
+const LINK_CHARS = 20_000;
+const LINK_BYTES = 200_000;
+const LINK_BLOBS = 1000;
+const LINK_FOOD = 3000;
 
 /** A long history is saved as the busiest census in each of this many stretches of time. */
 const STRETCHES = 300;
@@ -242,7 +249,10 @@ export function unpack(data: unknown): World {
       list(packed.offers, MOST_LISTED).map(([kind, kinds, until]) => [
         kindOf(bodyOf(kind)),
         {
-          bodies: list(kinds, MOST_LISTED).map(bodyOf),
+          // Trimmed, not refused: the panel lists each once, and the numbers may come down.
+          bodies: [...new Set(list(kinds, MOST_LISTED))]
+            .slice(0, DIET_OFFERS + PART_OFFERS)
+            .map(bodyOf),
           until: until === undefined ? number(packed.time, 0) + OFFERS_LAST : time(until),
         },
       ]),
@@ -256,12 +266,15 @@ export function unpack(data: unknown): World {
     species: new Map(),
     history: [],
   };
-  const lines = list(packed.lines ?? [], MOST_BLOBS).map((line) =>
-    list(line, MOST_LISTED).map(([kind, generation]) => ({
-      body: bodyOf(kind),
-      generation: number(generation, 1),
-    })),
-  );
+  const lines = list(packed.lines ?? [], MOST_BLOBS).map((line) => {
+    let last = 0;
+    return list(line, MOST_LISTED).map(([kind, generation]) => {
+      // Each change comes in a later generation than the one before.
+      const at = number(generation, last + 1);
+      last = at;
+      return { body: bodyOf(kind), generation: at };
+    });
+  });
   for (const [x, y, heading, kind, energy, change, generation, at] of list(
     packed.blobs,
     MOST_BLOBS,
@@ -325,4 +338,56 @@ export function fromSave(data: unknown): World {
   if (!history.length || (world.blobs.length && !history.at(-1)!.total))
     throw new Error("History doesn't fit the ocean");
   return Object.assign(world, { species, history });
+}
+
+/** Stops reading, and throws, once the result passes `most` bytes. */
+async function through(
+  bytes: Uint8Array<ArrayBuffer>,
+  stream: CompressionStream | DecompressionStream,
+  most: number,
+): Promise<Uint8Array> {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let length = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return new Uint8Array(await new Blob(parts).arrayBuffer());
+    length += value.length;
+    if (length > most) {
+      await reader.cancel();
+      throw new Error("Link too big");
+    }
+    parts.push(value);
+  }
+}
+
+/** The part of a share link after `#m=`. Throws rather than make one that wouldn't open. */
+export async function toLink(world: World, note: number | null): Promise<string> {
+  const json = new TextEncoder().encode(JSON.stringify({ ...pack(world), note }));
+  const small = await through(json, new CompressionStream("deflate-raw"), Infinity);
+  const text = btoa(Array.from(small, (byte) => String.fromCharCode(byte)).join(""))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+  await fromLink(text);
+  return text;
+}
+
+export async function fromLink(text: string): Promise<{ world: World; note: number | null }> {
+  if (text.length > LINK_CHARS) throw new Error("Link too long");
+  const small = Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
+    char.charCodeAt(0),
+  );
+  const json = await through(small, new DecompressionStream("deflate-raw"), LINK_BYTES);
+  const { note, ...packed } = JSON.parse(new TextDecoder().decode(json)) as Packed & {
+    note: number | null;
+  };
+  if (note !== null && !(Number.isInteger(note) && note in NOTES)) throw new Error("Unknown note");
+  list(packed.blobs, LINK_BLOBS);
+  list(packed.food, LINK_FOOD);
+  list(packed.predators, MOST_PREDATORS);
+  const world = unpack(packed);
+  // An ocean is known as someone else's by a history that starts after zero.
+  if (world.time === 0) world.time = world.history[0]!.time = 0.01;
+  return { world, note };
 }

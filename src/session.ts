@@ -3,7 +3,7 @@
 
 import { forget, keys, load, save } from "./save";
 import { newWorld, type World } from "./sim";
-import { fromSave, toSave, type Saved } from "./snapshot";
+import { fromLink, fromSave, toSave, type Saved } from "./snapshot";
 
 const GAME = "playing-blob-game-";
 const MOST_GAMES = 20;
@@ -30,15 +30,23 @@ function byPlayed(): string[] {
     .map(({ id }) => id);
 }
 
+/** Taken over from someone else: its history starts partway. */
+export const isFriends = ({ history }: World) => history[0]!.time > 0;
+
 /** The last played ocean that is alive and wasn't taken over from someone else. */
 function lastOwn(): string | undefined {
   return byPlayed().findLast((id) => {
     const world = read(id);
-    return world?.blobs.length && world.history[0]!.time === 0;
+    return world?.blobs.length && !isFriends(world);
   });
 }
 
 export const hasOwnOcean = () => lastOwn() !== undefined;
+
+const MOMENT = "#m=";
+export const hasMoment = (hash: string) => hash.startsWith(MOMENT);
+/** The moment in a share link's hash, or null if it can't be read. */
+export const momentIn = (hash: string) => fromLink(hash.slice(MOMENT.length)).catch(() => null);
 
 /** Holds a game until the page closes. False if another tab has it. */
 function hold(id: string): Promise<boolean> {
@@ -54,15 +62,43 @@ function hold(id: string): Promise<boolean> {
   });
 }
 
-export async function openGame(
-  url: URL,
-): Promise<{ world: World; id: string; url: string; how: "new" | "resumed" }> {
-  const open = (id: string, world: World, how: "new" | "resumed") => {
-    return { world, id, url: `${url.pathname}?g=${id}${url.hash}`, how };
-  };
+/** Not crypto.randomUUID, which needs https. */
+const newId = () => Math.random().toString(36).slice(2);
+
+export async function openGame(url: URL): Promise<{
+  world: World;
+  id: string;
+  url: string;
+  how: "new" | "resumed" | "shared" | "bad-link";
+  note: number | null;
+}> {
   let asked = url.searchParams.get("g");
   if (asked !== null && !read(asked)) asked = null;
-  const found = asked ?? (url.hash.startsWith("#m=") ? undefined : lastOwn());
+  let { hash } = url;
+  let bad = false;
+  const open = (
+    id: string,
+    world: World,
+    how: "new" | "resumed" | "shared",
+    note: number | null = null,
+  ) => ({
+    world,
+    id,
+    url: `${url.pathname}?g=${id}${hash}`,
+    how: bad ? ("bad-link" as const) : how,
+    note,
+  });
+  if (asked === null && hasMoment(hash)) {
+    const moment = await momentIn(hash);
+    if (moment) {
+      const id = newId();
+      await hold(id);
+      return open(id, moment.world, "shared", moment.note);
+    }
+    bad = true;
+    hash = "";
+  }
+  const found = asked ?? lastOwn();
   let copy: World | null = null;
   if (found !== undefined) {
     const free = await hold(found);
@@ -71,8 +107,7 @@ export async function openGame(
     if (free && world) return open(found, world, "resumed");
     if (asked !== null) copy = world;
   }
-  // crypto.randomUUID needs https.
-  const id = Math.random().toString(36).slice(2);
+  const id = newId();
   await hold(id);
   // Now, so that an idle copy never counts as played later than the game it came from.
   if (copy) saveGame(id, copy);
@@ -96,7 +131,11 @@ export function saveGame(id: string, world: World) {
   // Compared with what is stored, so a game that another tab evicted is written again.
   const stored = load(GAME + id) as Saved | null;
   if (stored && progress(stored) === progress(next)) return;
-  const others = () => byPlayed().filter((other) => other !== id);
+  // The player's own ocean is never the one to go, however many friends' games are newer.
+  const others = () => {
+    const own = lastOwn();
+    return byPlayed().filter((other) => other !== id && other !== own);
+  };
   if (!save(GAME + id, next)) {
     const [oldest] = others();
     if (oldest === undefined) return;

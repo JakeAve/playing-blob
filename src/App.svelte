@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import Arrive from "./Arrive.svelte";
   import DiedOut from "./DiedOut.svelte";
   import { drawOcean } from "./draw";
   import Evolve from "./Evolve.svelte";
@@ -11,7 +12,8 @@
   import { mixer } from "./mixer.svelte";
   import PauseMenu from "./PauseMenu.svelte";
   import { load, save } from "./save";
-  import { saveGame } from "./session";
+  import { hasMoment, hasOwnOcean, isFriends, momentIn, saveGame } from "./session";
+  import Share from "./Share.svelte";
   import Sheet, { type Stop } from "./Sheet.svelte";
   import {
     fullest,
@@ -35,7 +37,7 @@
   import { trendOf } from "./trend";
   import { STEP } from "./tuning";
   import { viewOf } from "./view";
-  import { HINTS, hintsDue, newOptions } from "./words";
+  import { HINTS, hintsDue, newOptions, timeKept } from "./words";
 
   const SPEEDS = [1, 3];
   /** How long a new food is news, in seconds. */
@@ -46,11 +48,29 @@
 
   // The world changes every frame, so it stays a plain object. The panel reads
   // this snapshot, taken a few times a second.
-  let { world: opened, id, how }: { world: World; id: string; how: "new" | "resumed" } = $props();
+  let {
+    world: opened,
+    id,
+    how,
+    note,
+  }: {
+    world: World;
+    id: string;
+    how: "new" | "resumed" | "shared" | "bad-link";
+    note: number | null;
+  } = $props();
   let world = untrack(() => opened);
+  const friends = untrack(() => isFriends(opened));
+  const own = friends && hasOwnOcean() ? "Back to my ocean" : "Start my own ocean";
+  /** A friend's ocean that nobody has taken over yet. It holds still, unsaved. */
+  let arriving = $state(untrack(() => how === "shared"));
+  /** The address still has the moment this ocean started from. */
+  let again = $state(hasMoment(location.hash));
   let species = $state.raw<Living[]>([]);
   let population = $state(0);
   let most = $state(0);
+  /** How long a friend's ocean has been kept going, in seconds. */
+  let kept = $state(0);
   let offers = $state.raw<Body[]>([]);
   let countdown = $state("");
   let chosen = $state.raw<
@@ -61,7 +81,15 @@
   const HINTS_READ = "playing-blob-hints-read";
   let read = $state(Number(load(HINTS_READ)) || 0);
   let due = $state(1);
-  const hint = $derived(population && due > read ? HINTS[due - 1] : undefined);
+  /** The message about a link that didn't work is up, and no hint counts as read under it. */
+  let badLink = $state(untrack(() => how === "bad-link"));
+  // Late, because screen readers skip what was there from the start.
+  let announce = $state(false);
+  setTimeout(() => (announce = true), 500);
+  const hint = $derived.by(() => {
+    if (badLink) return announce ? "That link didn't work, so this is your own ocean." : undefined;
+    return !friends && population && due > read ? HINTS[due - 1] : undefined;
+  });
 
   /** A new food has just turned up. */
   let arrival = $state(false);
@@ -71,18 +99,22 @@
     `${lost ? "That species died out. " : ""}${arrival ? "New food is drifting in." : ""}`,
   );
 
-  // Everything here moves, so people who prefer less motion start paused. So does a resumed ocean,
-  // unless nothing in it is left to hold still for.
+  // Everything here moves, so people who prefer less motion start paused. So does an ocean
+  // already under way, unless nothing in it is left to hold still for.
   let paused = $state(
     untrack(
       () =>
         opened.blobs.length > 0 &&
-        (how === "resumed" || matchMedia("(prefers-reduced-motion: reduce)").matches),
+        (how === "resumed" ||
+          (how === "bad-link" && opened.time > 0) ||
+          matchMedia("(prefers-reduced-motion: reduce)").matches),
     ),
   );
   let speed = $state(1);
   /** The ocean whose history is on show. It holds still meanwhile. */
   let reading = $state.raw<World | null>(null);
+  /** The ocean being shared. It holds still too. */
+  let sharing = $state.raw<World | null>(null);
   let menu = $state(false);
   let panel = $state<Stop>("low");
   /** How much of the screen the open panel covers, in pixels. */
@@ -95,26 +127,30 @@
   let viewport: HTMLDivElement;
 
   function markRead(count: number) {
-    if (count <= read) return;
+    if (badLink || count <= read) return;
     read = count;
     save(HINTS_READ, count);
   }
 
   function snapshot() {
     sound.follow(world);
-    const nowDue = hintsDue(world);
-    if (nowDue > due && nowDue > read) {
-      sound.hear("hint");
-      if (panel === "hidden") panel = "low";
+    // The hints are for the player's own first game.
+    if (!friends) {
+      const nowDue = hintsDue(world);
+      if (nowDue > due && nowDue > read) {
+        sound.hear("hint");
+        if (panel === "hidden") panel = "low";
+      }
+      due = nowDue;
+      // A new hint takes the place of the one before it.
+      markRead(due - 1);
     }
-    due = nowDue;
-    // A new hint takes the place of the one before it.
-    markRead(due - 1);
     species = living(world);
     arrival = world.menu.length > 1 && world.time - world.menuChanged < NEWS;
     const before = population;
     population = world.blobs.length;
     most = world.history.reduce((best, census) => Math.max(best, census.total), 0);
+    kept = timeKept(world.history);
     trend = trendOf(world.history);
     if (before && !population) {
       sound.hear("over");
@@ -197,11 +233,21 @@
     snapshot();
   }
 
-  const keep = () => saveGame(id, world);
+  const keep = () => {
+    if (!arriving) saveGame(id, world);
+  };
+
+  async function takeOver() {
+    arriving = false;
+    play();
+    await tick();
+    viewport.focus();
+  }
+
+  const goOwn = () => location.assign(location.pathname);
 
   /** Swaps in another ocean under the same save. */
   function begin(next: World) {
-    history.replaceState(null, "", location.pathname + location.search);
     // The ocean on show already has the canvas's shape.
     resize(next, world);
     world = next;
@@ -216,7 +262,17 @@
     viewport.focus();
   }
 
-  const restart = () => begin(newWorld(Math.random, world));
+  function restart() {
+    history.replaceState(null, "", location.pathname + location.search);
+    begin(newWorld(Math.random, world));
+  }
+
+  /** Reads the friend's moment again, for something to do with it. */
+  async function reopen(use: (moment: World) => void) {
+    const moment = await momentIn(location.hash);
+    if (moment) use(moment.world);
+    else again = false;
+  }
 
   function live(canvas: HTMLCanvasElement) {
     ocean = canvas;
@@ -248,7 +304,7 @@
       // Capped, so returning to a background tab doesn't fast-forward the ocean.
       const elapsed = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!paused && !reading) owed += elapsed * speed;
+      if (!paused && !arriving && !reading && !sharing) owed += elapsed * speed;
       for (; owed >= STEP; owed -= STEP) {
         step(world, STEP);
         for (const cue of world.cues) sound.hear(cue);
@@ -288,18 +344,20 @@
 <svelte:window onpointerup={sound.wake} onkeydown={sound.wake} onpagehide={keep} />
 <svelte:document onvisibilitychange={() => document.hidden && keep()} />
 
-<main class={{ paused: paused && !menu }}>
-  <TopBar
-    {population}
-    {trend}
-    audible={sound.audible}
-    {paused}
-    fast={speed !== 1}
-    onhistory={() => (reading = world)}
-    onsound={sound.toggleAll}
-    onpause={paused ? play : pause}
-    onfast={changeSpeed}
-  />
+<main class={{ paused: paused && !menu && !arriving }} inert={arriving}>
+  {#if !arriving}
+    <TopBar
+      {population}
+      {trend}
+      audible={sound.audible}
+      {paused}
+      fast={speed !== 1}
+      onhistory={() => (reading = world)}
+      onsound={sound.toggleAll}
+      onpause={paused ? play : pause}
+      onfast={changeSpeed}
+    />
+  {/if}
 
   <!-- Takes the focus when a button that had it goes away. The same blobs are buttons in the panel. -->
   <div class="viewport" role="region" aria-label="The ocean" tabindex="-1" bind:this={viewport}>
@@ -310,46 +368,71 @@
   <p class="sr-only" role="status">{hint}</p>
   <p class="sr-only" role="status">{news}</p>
 
-  <Sheet bind:stop={panel} bind:height={cover} bind:width={coverWidth}>
-    {#snippet low()}
-      {#if population}
-        <Hint
-          {hint}
-          onread={() => {
-            markRead(due);
-            viewport.focus();
-          }}
-        />
-        <Species
-          {species}
-          all={panel === "open"}
-          chosen={chosen ? kindOf(chosen.body) : undefined}
-          onchoose={chooseSpecies}
-        />
-      {:else}
-        <DiedOut {most} onrestart={restart} />
-      {/if}
-    {/snippet}
-    {#snippet rest()}
-      {#if population}
-        {#if chosen}
-          <Lineage generation={chosen.generation} line={chosen.line} />
+  {#if !arriving}
+    <Sheet bind:stop={panel} bind:height={cover} bind:width={coverWidth}>
+      {#snippet low()}
+        {#if population}
+          <Hint
+            {hint}
+            onread={() => {
+              if (badLink) badLink = false;
+              else markRead(due);
+              viewport.focus();
+            }}
+          />
+          {#if paused && !menu}
+            <button type="button" class="button accent share" onclick={() => (sharing = world)}>
+              <Icon name="send" />Share this moment
+            </button>
+          {/if}
+          <Species
+            {species}
+            all={panel === "open"}
+            chosen={chosen ? kindOf(chosen.body) : undefined}
+            onchoose={chooseSpecies}
+          />
+        {:else}
+          <DiedOut
+            {most}
+            onrestart={restart}
+            friend={friends
+              ? {
+                  kept,
+                  own,
+                  onown: goOwn,
+                  again,
+                  onretry: () => reopen(begin),
+                  onsend: () => reopen((moment) => (sharing = moment)),
+                }
+              : undefined}
+          />
         {/if}
-        <Evolve
-          from={chosen?.body}
-          waiting={chosen?.waiting}
-          {offers}
-          {countdown}
-          {news}
-          onchange={change}
-        />
-      {/if}
-    {/snippet}
-  </Sheet>
-  {#if paused && !menu}
-    <button type="button" class="button accent notice" onclick={pause}><Icon name="pause" />Paused</button>
+      {/snippet}
+      {#snippet rest()}
+        {#if population}
+          {#if chosen}
+            <Lineage generation={chosen.generation} line={chosen.line} />
+          {/if}
+          <Evolve
+            from={chosen?.body}
+            waiting={chosen?.waiting}
+            {offers}
+            {countdown}
+            {news}
+            onchange={change}
+          />
+        {/if}
+      {/snippet}
+    </Sheet>
+    {#if paused && !menu}
+      <button type="button" class="button accent notice" onclick={pause}><Icon name="pause" />Paused</button>
+    {/if}
   {/if}
 </main>
+
+{#if arriving}
+  <Arrive world={opened} {note} {own} onplay={takeOver} onown={goOwn} />
+{/if}
 
 {#if menu}
   <PauseMenu
@@ -359,14 +442,21 @@
     music={sound.music}
     onmusic={sound.changeMusic}
     onplay={play}
+    onshare={() => (sharing = world)}
     onhistory={() => (reading = world)}
     onrestart={restart}
+    own={friends ? own : undefined}
+    onown={goOwn}
     onclose={() => (menu = false)}
   />
 {/if}
 
 {#if reading}
   <History world={reading} onclose={() => (reading = null)} />
+{/if}
+
+{#if sharing}
+  <Share world={sharing} onclose={() => (sharing = null)} />
 {/if}
 
 <style>
@@ -416,6 +506,17 @@
     inline-size: max-content;
     margin-inline: auto;
     padding: 0 var(--space-4);
+    border-radius: var(--radius-full);
+    font-weight: var(--weight-bold);
+  }
+  .share {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    inline-size: 100%;
+    min-block-size: var(--size-chip);
+    margin-block-end: var(--space-3);
     border-radius: var(--radius-full);
     font-weight: var(--weight-bold);
   }

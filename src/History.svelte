@@ -2,6 +2,7 @@
   import { drawPortrait } from "./draw";
   import Icon from "./Icon.svelte";
   import type { Body, World } from "./sim";
+  import { clock } from "./words";
 
   // The ocean is held still while this is open, so nothing here has to keep up with it.
   let { world, onclose }: { world: World; onclose: () => void } = $props();
@@ -31,9 +32,6 @@
 
   const x = (time: number) => LEFT + ((time - start) / (end - start || 1)) * (width - LEFT - RIGHT);
   const y = (count: number) => height - BOTTOM - (count / most) * (height - TOP - BOTTOM);
-
-  const clock = (time: number) =>
-    `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}`;
 
   /** Round steps, no more than about `most` of them. */
   function ticks(from: number, to: number, steps: number[], most: number) {
