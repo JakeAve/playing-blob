@@ -242,3 +242,31 @@ test("a fast wave feeds the fast", () => {
   };
   expect(meals(2)).toBeGreaterThan(meals(0) * 1.2);
 });
+
+test("tails and awareness burn more energy while they are in use", () => {
+  /** Energy burned in one second, with food just out of reach or a predator nearby. */
+  const burned = (body: Body, near: "nothing" | "food" | "predator") => {
+    const world = newWorld(seeded(1));
+    world.next = { food: Infinity, tide: Infinity, visit: Infinity };
+    world.menu[0]!.here = false;
+    world.menu[0]!.until = Infinity;
+    world.food = [];
+    world.blobs = [];
+    const blob = addBlob(world, 1000, 450, body);
+    if (near === "food")
+      world.food = [
+        { x: 1160, y: 450, color: "red", shape: "triangle", vx: 0, vy: 0, spin: 0, poison: false },
+      ];
+    if (near === "predator")
+      world.predators = [{ x: 1180, y: 450, heading: 0, colors: ["red"], digesting: 9, until: 60 }];
+    for (let i = 0; i < 30; i++) step(world, 1 / 30);
+    return 2 - blob.energy;
+  };
+  const tailed: Body = { ...RED_TRIANGLE, tails: 2 };
+  const aware: Body = { ...RED_TRIANGLE, aware: true };
+  expect(burned(RED_TRIANGLE, "food")).toBeCloseTo(burned(RED_TRIANGLE, "nothing"));
+  expect(burned(tailed, "food")).toBeGreaterThan(burned(tailed, "nothing") * 1.5);
+  expect(burned(aware, "predator")).toBeGreaterThan(burned(aware, "nothing") * 1.5);
+  // Even at rest they are not quite free.
+  expect(burned(tailed, "nothing")).toBeGreaterThan(burned(RED_TRIANGLE, "nothing"));
+});

@@ -50,8 +50,12 @@ const BLOB_SPEED = 32;
 /** Each tail adds this much of the plain speed: two outswim a predator, one doesn't quite. */
 const TAIL = 0.45;
 const MAX_TAILS = 2;
-/** What each tail, or awareness, burns, on top of a plain blob's 0.04. */
-const PART_UPKEEP = 0.003;
+/** Parts burn energy every second, on top of a plain blob's 0.04: a little at rest... */
+const PART_UPKEEP = 0.002;
+/** ...more for each tail while chasing or fleeing... */
+const TAIL_EFFORT = 0.025;
+/** ...and more for awareness while it is rippling at a predator. */
+const ALARM_EFFORT = 0.08;
 /** How close a predator gets before an aware blob notices. */
 const AWARE = 230;
 const BLOB_SIGHT = 170;
@@ -490,6 +494,7 @@ function feed(world: World, blob: Blob, dt: number) {
         colors.some((color) => blob.body.colors.includes(color)),
       ) ?? null;
   if (blob.threat) {
+    blob.energy -= (ALARM_EFFORT + TAIL_EFFORT * blob.body.tails) * dt;
     swim(world, blob, escape(blob, blob.threat), speed, 30, blob.id, dt);
     return; // Too scared to eat.
   }
@@ -508,6 +513,7 @@ function feed(world: World, blob: Blob, dt: number) {
   swim(world, blob, aim, speed, 30, blob.id, dt);
 
   if (!target) return;
+  blob.energy -= TAIL_EFFORT * blob.body.tails * dt;
   if (Math.hypot(target.x - blob.x, target.y - blob.y) > radiusOf(blob) + FOOD_RADIUS) return;
   const { poison } = target;
   blob.mouths[open(target.shape)] = {
