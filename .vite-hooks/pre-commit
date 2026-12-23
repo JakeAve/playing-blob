@@ -1,2 +1,3 @@
 [ "$(git branch --show-current)" = main ] && { echo "no commits on main"; exit 1; }
-vp staged
+# vp staged skips .svelte types, so run the full check too
+vp staged && npm run check

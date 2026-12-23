@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { createDish } from "./dish";
   import {
     GOAL,
@@ -32,7 +32,8 @@
 
   function attachDish(canvas: HTMLCanvasElement) {
     dish = createDish(canvas);
-    dish.reset(game);
+    // Untracked: otherwise every turn would tear down and rebuild the dish.
+    untrack(() => dish.reset(game));
     return () => dish.destroy();
   }
 
