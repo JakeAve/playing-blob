@@ -92,6 +92,8 @@ const PREDATOR_DIGEST = 3.5;
 /** Chances of a predator having one, two or three colours are these shares of the list. */
 const PREDATOR_COLORS = [1, 1, 1, 2, 2, 3];
 const START_BLOBS = 5;
+/** Seconds between population counts. A species that comes and goes in between is missed. */
+const CENSUS_GAP = 1;
 const START_FOOD = 85;
 
 export const FOOD_RADIUS = 9;
@@ -146,6 +148,8 @@ export type Puff = {
   age: number;
   kind: "meal" | "poison" | "death" | "birth";
 };
+/** How many of each species were alive at one moment. Absent means none. */
+export type Census = { time: number; total: number; counts: Map<string, number> };
 export type World = {
   rng: Rng;
   time: number;
@@ -167,6 +171,10 @@ export type World = {
   famineUntil: number;
   puffs: Puff[];
   offers: Map<string, Body[]>;
+  /** Every species so far by id, in order of first appearance. */
+  species: Map<string, Body>;
+  /** One census a second, ending with the one that finds nobody. */
+  history: Census[];
 };
 
 /** Seedable RNG (mulberry32). */
@@ -181,8 +189,12 @@ export function seeded(seed: number): Rng {
 
 export const eats = ({ colors, sockets }: Body, { color, shape }: FoodKind) =>
   colors.includes(color) && sockets.includes(shape);
-export const kindOf = (body: Body) =>
-  `${body.colors.join()}:${body.sockets.join()}:${body.tails}${body.aware ? "aware" : ""}${body.wary ? "wary" : ""}`;
+/** A species id spelled out from its traits, like RB-T-2AW, so the same traits always share one. */
+export const kindOf = ({ colors, sockets, tails, aware, wary }: Body) => {
+  const initials = (traits: string[]) => traits.map((trait) => trait[0]!.toUpperCase()).join("");
+  const extra = `${tails || ""}${aware ? "A" : ""}${wary ? "W" : ""}`;
+  return `${initials(colors)}-${initials(sockets)}${extra && `-${extra}`}`;
+};
 const extras = (body: Body) => body.colors.length + body.sockets.length - 2;
 const parts = (body: Body) => body.tails + Number(body.aware) + Number(body.wary);
 export const speedOf = (body: Body) => BLOB_SPEED * (1 + TAIL * body.tails);
@@ -447,6 +459,8 @@ export function newWorld(rng: Rng): World {
     famineUntil: 0,
     puffs: [],
     offers: new Map(),
+    species: new Map(),
+    history: [],
   };
   // The game opens on an ocean that has been drifting for a while already.
   for (let i = 0; i < START_FOOD; i++)
@@ -459,7 +473,18 @@ export function newWorld(rng: Rng): World {
       aware: false,
       wary: false,
     });
+  record(world);
   return world;
+}
+
+function record({ time, blobs, species, history }: World) {
+  const counts = new Map<string, number>();
+  for (const { body } of blobs) {
+    const id = kindOf(body);
+    if (!species.has(id)) species.set(id, body);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  history.push({ time, total: blobs.length, counts });
 }
 
 function nearest<T extends { x: number; y: number }>(
@@ -678,6 +703,9 @@ export function step(world: World, dt: number) {
   }
   // Newborns join the end of the list, never full, so growing it here is safe.
   for (const blob of world.blobs) reproduce(world, blob);
+
+  const last = world.history.at(-1)!;
+  if (last.total && (!world.blobs.length || world.time - last.time >= CENSUS_GAP)) record(world);
 
   for (const puff of world.puffs) puff.age += dt;
   world.puffs = world.puffs.filter((puff) => puff.age < PUFF_SECONDS);
