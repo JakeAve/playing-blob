@@ -70,3 +70,7 @@ export function caption(from: Body, to: Body): Caption {
   if (lost) return { title: `Eats ${food}`, detail: `No longer eats ${lost}.` };
   return { title: `Also eats ${food}`, detail: "Needs more food to live." };
 }
+
+/** The countdown to a new set of offers, if one is coming. */
+export const newOptions = (seconds: number) =>
+  Number.isFinite(seconds) ? `New options in ${Math.max(1, Math.ceil(seconds))}s` : "";
