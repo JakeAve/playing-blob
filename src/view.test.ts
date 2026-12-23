@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { HEIGHT, WIDTH, newWorld, resize, seeded, sizeFor } from "./sim";
+import { newWorld, resize, seeded, sizeFor } from "./sim";
+import { HEIGHT, WIDTH } from "./tuning";
 import { viewOf } from "./view";
 
 test("an ocean takes the screen's shape, as big as ever, and the same held either way", () => {

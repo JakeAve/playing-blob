@@ -1,7 +1,5 @@
 import { expect, test } from "vite-plus/test";
 import {
-  HEIGHT,
-  WIDTH,
   addBlob,
   eats,
   fullAt,
@@ -15,6 +13,7 @@ import {
   type Color,
   type FoodKind,
 } from "./sim";
+import { HEIGHT, WIDTH } from "./tuning";
 
 /** An ocean where nothing happens unless the test makes it. */
 const quiet = () => ({

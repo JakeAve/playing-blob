@@ -41,7 +41,7 @@ It's Svelte and an HTML canvas, built with [Vite+](https://viteplus.dev).
 | `npm test`      | the rules, and whether the balance holds over many simulated games |
 | `npm run build` | production build                                                   |
 
-All the rules are in `src/sim.ts`, with the numbers that set the feel at the top.
-They run without a browser, so whole games can be simulated in tests. `src/draw.ts`
+All the rules are in `src/sim.ts`, and every number that sets the feel is in
+`src/tuning.ts`. They run without a browser, so whole games can be simulated in tests. `src/draw.ts`
 paints the ocean and `src/App.svelte` is everything around it. Reading any of these
 will spoil the game.

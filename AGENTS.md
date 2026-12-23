@@ -1,3 +1,28 @@
+# Where code goes
+
+- `src/tuning.ts`: every number that affects who eats, splits, starves or gets eaten.
+- `src/sim.ts`: the rules of the ocean. No DOM, no canvas, no Svelte.
+- `src/draw.ts`: painting the canvas. `src/view.ts`: how the ocean fits the screen.
+- `src/words.ts`: words worked out from the game, like hints, captions and descriptions.
+- `src/*.svelte`: one part of the screen each. `src/App.svelte` only connects them.
+- `src/styles/tokens.css`: every color, size and duration used in styles.
+
+## Rules
+
+1. **No magic numbers in the rules.** A number that changes the game goes in `tuning.ts` with a
+   name and a comment saying what it does and in what unit. Lint checks `sim.ts` for this, but it
+   can't see a stray 1 or 2, so watch for those.
+2. **Work out linked numbers.** If one number depends on another, calculate it. If words make a
+   claim about a number, test the claim.
+3. **Numbers about looks stay put.** Proportions in `draw.ts` and pixels in a component are fine
+   where they are used. Name one when it is used twice or its meaning isn't plain.
+4. **Keep `App.svelte` small.** A part of the screen with its own markup and styles is its own
+   component. Logic that doesn't touch the screen goes in a `.ts` file, where it can be tested.
+5. **Rules never live in components.** A component asks `sim.ts` and shows the answer.
+6. **Don't split for its own sake.** Split when a file does two jobs, not when it gets long.
+7. **Moving code or numbers must not change the game.** Keep it apart from changes to balance,
+   and compare simulated games from before and after.
+
 <!--VITE PLUS START-->
 
 # Using Vite+, the Unified Toolchain for the Web

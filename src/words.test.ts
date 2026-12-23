@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { mutations, type Body, type FoodKind } from "./sim";
+import { mutations, speedOf, type Body, type FoodKind } from "./sim";
+import { PREDATOR_SPEED } from "./tuning";
 import { caption } from "./words";
 
 const BODY: Body = {
@@ -36,6 +37,11 @@ test("tails promise an escape only to a blob that can see predators", () => {
     caption({ ...BODY, aware }, { ...BODY, aware, tails: 2 }).detail;
   expect(detail(true)).toContain("Outswims predators");
   expect(detail(false)).toContain("Needs eyespots");
+});
+
+test("the captions are right about who outswims a predator", () => {
+  expect(speedOf({ ...BODY, tails: 1 })).toBeLessThan(PREDATOR_SPEED);
+  expect(speedOf({ ...BODY, tails: 2 })).toBeGreaterThan(PREDATOR_SPEED);
 });
 
 test("three of a thing read as a list", () => {
