@@ -22,10 +22,10 @@
     type Body,
     type World,
   } from "./sim";
+  import { STEP } from "./tuning";
   import { viewOf } from "./view";
   import { HINTS, and, caption, hintsDue } from "./words";
 
-  const STEP = 1 / 30;
   const SPEEDS = [1, 3];
   const number = new Intl.NumberFormat("en");
   const SOUND_OFF = "playing-blob-sound-off";

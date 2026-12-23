@@ -1,8 +1,4 @@
 import {
-  FOOD_RADIUS,
-  PREDATOR_RADIUS,
-  PUFF_SECONDS,
-  WARY,
   fullAt,
   radiusOf,
   type Body,
@@ -11,6 +7,7 @@ import {
   type Shape,
   type World,
 } from "./sim";
+import { FOOD_RADIUS, PREDATOR_RADIUS, PUFF_SECONDS, WARY } from "./tuning";
 import { viewOf } from "./view";
 
 type Paint = (name: string) => string;
