@@ -74,12 +74,13 @@ export async function openGame(
   // crypto.randomUUID needs https.
   const id = Math.random().toString(36).slice(2);
   await hold(id);
+  // Now, so that an idle copy never counts as played later than the game it came from.
+  if (copy) saveGame(id, copy);
   return open(id, copy ?? newWorld(Math.random), copy ? "resumed" : "new");
 }
 
 /** What moves when there is something new to save. A paused player can still order changes. */
-const progress = ({ world: { time, blobs } }: Saved) =>
-  JSON.stringify([time, blobs.map(([, , , , , change]) => change)]);
+const progress = ({ world: { time, blobs } }: Saved) => JSON.stringify([time, blobs]);
 
 export function saveGame(id: string, world: World) {
   const next = toSave(world);

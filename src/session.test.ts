@@ -124,7 +124,6 @@ test("a duplicated tab copies the last save under a new id", async () => {
   expect(copy.id).not.toBe(id);
   expect(copy.url).toBe(`/playing-blob/?g=${copy.id}`);
   expect(copy.world.time).toBe(7);
-  saveGame(copy.id, copy.world);
   expect(stored(copy.id).world.time).toBe(7);
 });
 
@@ -183,6 +182,10 @@ test("only a change is written: time, or a change ordered while paused", () => {
   world.time += 1;
   saveGame("a", world);
   expect(write).toHaveBeenCalledTimes(3);
+  // A restarted ocean is new even though no time has passed in either.
+  saveGame("b", play(1, 0).world);
+  saveGame("b", play(2, 0).world);
+  expect(write).toHaveBeenCalledTimes(5);
   // Another tab made room by deleting it.
   storage.removeItem(`${KEY}a`);
   saveGame("a", world);

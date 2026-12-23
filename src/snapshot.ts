@@ -20,8 +20,8 @@ import {
 const VERSION = 1;
 
 /** More than any real ocean holds. */
-const MOST_BLOBS = 1000;
-const MOST_FOOD = 3000;
+const MOST_BLOBS = 5000;
+const MOST_FOOD = 10000;
 const MOST_PREDATORS = 50;
 const MOST_LISTED = 1000;
 const FOOD_KINDS = COLORS.length * SHAPES.length;

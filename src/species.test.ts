@@ -37,4 +37,11 @@ test("the trend line starts and ends on the real population, however long the ga
   expect(long.split("L")).toHaveLength(24);
   expect(long.startsWith("M1.0 18.0L")).toBe(true);
   expect(long.endsWith("L45.0 2.0")).toBe(true);
+  // Halfway along is halfway through the game, though most censuses come late.
+  const sparse = [
+    census(0, 0),
+    census(10, 50),
+    ...Array.from({ length: 50 }, (_, i) => census(20, 100 + i / 100)),
+  ];
+  expect(trendOf(sparse).split("L")[12]).toMatch(/ 10\.0$/);
 });
