@@ -12,6 +12,9 @@ you are doing.
 
 ## Play
 
+Play it at [jakeave.github.io/playing-blob](https://jakeave.github.io/playing-blob/), or run
+it yourself:
+
 ```bash
 npm install
 npm run dev
