@@ -76,6 +76,13 @@
     drag = null;
   }
 
+  /** The browser took the touch over to scroll, so it was never a drag. */
+  function cancel(event: PointerEvent) {
+    if (event.pointerId !== from?.id) return;
+    from = drag = null;
+    moved = false;
+  }
+
   /** The end of a drag isn't a tap on whatever it started on. */
   function swallow(event: MouseEvent) {
     if (!moved) return;
@@ -93,7 +100,7 @@
 <svelte:window
   onpointermove={move}
   onpointerup={release}
-  onpointercancel={release}
+  onpointercancel={cancel}
   onclickcapture={swallow}
 />
 

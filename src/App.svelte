@@ -211,6 +211,7 @@
     hear("tap");
     panel = "low";
     snapshot();
+    viewport.focus();
   }
 
   /** At most a couple dozen points, however long the game has been going. */
@@ -300,6 +301,8 @@
       const density = Math.min(2, devicePixelRatio);
       canvas.width = Math.round(canvas.clientWidth * density);
       canvas.height = Math.round(canvas.clientHeight * density);
+      // Resizing wipes the canvas, and this frame has already been drawn.
+      drawOcean(canvas, world, chosen?.id ?? null);
     });
     observer.observe(canvas);
     frame = requestAnimationFrame(loop);
@@ -376,11 +379,17 @@
     <canvas {@attach live} onclick={tapOcean}></canvas>
   </div>
 
+  <!-- Out here because nothing in a lowered panel is read out. -->
+  <p class="sr-only" role="status">{population ? hint : ""}</p>
+  <p class="sr-only" role="status">
+    {lost ? "That species died out. " : ""}{arrival ? "New food is drifting in." : ""}
+  </p>
+
   <Sheet bind:stop={panel} bind:height={cover} bind:width={coverWidth}>
     {#snippet low()}
       {#if population}
         <div class={["hint", hint && population && "showing"]}>
-    <p role="status">{population ? hint : ""}</p>
+    <p>{population ? hint : ""}</p>
     {#if hint && population}
       <button
         type="button"
@@ -420,7 +429,7 @@
       {#if population}
         <section aria-labelledby="change">
     <h2 id="change">{!chosen ? "Evolve" : chosen.waiting ? "Will change when it's full" : "Evolve this blob into"}</h2>
-    <p role="status">
+    <p>
       {lost ? "That species died out. " : ""}{arrival ? "New food is drifting in." : ""}
     </p>
     {#if !chosen}
