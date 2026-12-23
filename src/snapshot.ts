@@ -15,6 +15,7 @@ import {
   type Shape,
   type World,
 } from "./sim";
+import { OFFERS_LAST } from "./tuning";
 
 /** Goes up only when old data can't be read any more. New fields get defaults instead. */
 const VERSION = 1;
@@ -24,6 +25,8 @@ const MOST_BLOBS = 5000;
 const MOST_FOOD = 10000;
 const MOST_PREDATORS = 50;
 const MOST_LISTED = 1000;
+/** Each living species remembers a few dozen changes at most. */
+const MOST_OFFERED = 1e5;
 const FOOD_KINDS = COLORS.length * SHAPES.length;
 const LONGEST_SIDE = 1e5;
 /** Past this, a clock is too coarse to notice a step. */
@@ -59,8 +62,10 @@ export type Packed = {
   metPoison: boolean;
   next: Record<keyof World["next"], Clock>;
   famineUntil: number;
-  /** For living species only. */
-  offers: [string, string[]][];
+  /** For living species only: species, what it is offered, until when. Early saves have no until. */
+  offers: [string, string[], Clock?][];
+  /** For living species only: species, change, when it was last on show. */
+  offered?: [string, string, number][];
 };
 
 export type Saved = {
@@ -81,7 +86,9 @@ const fine = (value: number) => Math.round(value * 100) / 100;
 const clock = (time: number): Clock => (time === Infinity ? null : fine(time));
 
 export function pack(world: World): Packed {
-  const { next, tide, offers } = world;
+  const { next, tide, offers, offered } = world;
+  const alive = living(world);
+  const ids = new Set(alive.map(({ id }) => id));
   // Twins share one line, so each is written once.
   const lines = new Map(
     [...new Set(world.blobs.map(({ line }) => line))].map((line, i) => [line, i]),
@@ -141,9 +148,13 @@ export function pack(world: World): Packed {
       swarm: clock(next.swarm),
     },
     famineUntil: fine(world.famineUntil),
-    offers: living(world).flatMap(({ id }) => {
-      const bodies = offers.get(id);
-      return bodies ? [[id, bodies.map(kindOf)] satisfies [string, string[]]] : [];
+    offers: alive.flatMap(({ id }): Packed["offers"] => {
+      const held = offers.get(id);
+      return held ? [[id, held.bodies.map(kindOf), clock(held.until)]] : [];
+    }),
+    offered: [...offered].flatMap(([key, at]): NonNullable<Packed["offered"]> => {
+      const [parent = "", change = ""] = key.split(">");
+      return ids.has(parent) ? [[parent, change, fine(at)]] : [];
     }),
   };
 }
@@ -228,9 +239,18 @@ export function unpack(data: unknown): World {
     },
     famineUntil: number(packed.famineUntil),
     offers: new Map(
-      list(packed.offers, MOST_LISTED).map(([kind, kinds]) => [
+      list(packed.offers, MOST_LISTED).map(([kind, kinds, until]) => [
         kindOf(bodyOf(kind)),
-        list(kinds, MOST_LISTED).map(bodyOf),
+        {
+          bodies: list(kinds, MOST_LISTED).map(bodyOf),
+          until: until === undefined ? number(packed.time, 0) + OFFERS_LAST : time(until),
+        },
+      ]),
+    ),
+    offered: new Map(
+      list(packed.offered ?? [], MOST_OFFERED).map(([parent, change, at]) => [
+        `${kindOf(bodyOf(parent))}>${kindOf(bodyOf(change))}`,
+        number(at, 0),
       ]),
     ),
     species: new Map(),
