@@ -1,4 +1,4 @@
-import type { Body, World } from "./sim";
+import { living, type Body, type Census, type World } from "./sim";
 
 /** One for each step of the opening, in the order the ocean brings them. */
 export const HINTS = [
@@ -9,12 +9,35 @@ export const HINTS = [
   "A predator! It only eats blobs that share one of its colors.",
 ];
 
+/** What the sender of a link can say with it. A link holds the number, so add only at the end. */
+export const NOTES = ["Can you save them?", "Look at this!"];
+
 /** How many of the hints this ocean has given cause for. */
 export const hintsDue = ({ menu, metPoison, metPredator }: World) =>
   1 + Number(menu.length > 1) + Number(metPoison) + Number(menu.length > 2) + Number(metPredator);
 
 const list = new Intl.ListFormat("en-US");
 const and = (items: string[]) => list.format(items);
+
+const number = new Intl.NumberFormat("en");
+
+/** How long an ocean has been going, like 7:42. */
+export const clock = (time: number) =>
+  `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}`;
+
+/** How full an ocean is. "Species" is the same for one and for many. */
+export const tally = (blobs: number, species: number) =>
+  `${number.format(blobs)} ${blobs === 1 ? "blob" : "blobs"}, ${number.format(species)} species`;
+
+/** What someone opening a link is about to take over. */
+export const sizeUp = (world: World) =>
+  `${tally(world.blobs.length, living(world).length)}.${world.predators.length ? " Predators are here." : ""}`;
+
+/** How long the blobs lasted, in seconds. Not from the ocean's clock, which outlives them. */
+export function timeKept(history: Census[]): number {
+  const start = history[0]!.time;
+  return (history.findLast(({ total }) => total > 0)?.time ?? start) - start;
+}
 
 /** What a body looks like, for those who can't see it. */
 export function describe({ colors, sockets, tails, aware, wary, splitting }: Body) {

@@ -11,6 +11,9 @@ addEventListener("pageshow", (event) => {
   location.reload();
 });
 
+// Another link pasted into this tab. A reload would resume the game in `?g` instead.
+addEventListener("hashchange", () => location.replace(location.pathname + location.hash));
+
 const { url, ...props } = await openGame(new URL(location.href));
 history.replaceState(null, "", url);
 mount(App, { target: document.querySelector("#app")!, props });
