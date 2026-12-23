@@ -1,10 +1,10 @@
-/* Breakpoints (literal rem in @media): 56rem = dish and panel side by side */
+/* Breakpoints (literal rem in @media): 48rem = panel sections side by side */
+/* One theme on purpose: it is always dark under the sea. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
   --text-base: 1rem;
-  --text-lg: 1.25rem;
   --text-2xl: 2.5rem;
   --weight-bold: 650;
   --leading-tight: 1.15;
@@ -14,12 +14,13 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
-  --space-5: 1.5rem;
   --space-6: 2.5rem;
 
-  --size-dish: min(100%, 36dvh);
-  --size-panel: 26rem;
-  --size-page: 78rem;
+  --size-target: 2.75rem;
+  --size-portrait: 3.5rem;
+  --size-panel: 15.5rem;
+  /* Header plus panel: what the ocean has to leave room for on wide screens. */
+  --size-chrome: calc(var(--size-panel) + 4rem);
 
   --radius-md: 0.75rem;
   --border-width: 1px;
@@ -27,55 +28,34 @@
   --duration-fast: 0.12s;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --color-bg: #e9edf0;
-  --color-surface: #ffffff;
-  --color-text: #1f1830;
-  --color-text-muted: #5c566d;
-  --color-border: #c3c8d2;
-  --color-accent: #6b2fb3;
-  --color-danger: #b3261e;
+  --color-bg: #07141d;
+  --color-surface: #10242f;
+  --color-pressed: #1d3b49;
+  --color-text: #eaf4f4;
+  --color-text-muted: #9db5bc;
+  --color-border: #35525f;
+  --color-accent: #f3f7e8;
 
-  --color-agar: #f6efdc;
-  --color-agar-rim: #cfd5dc;
-  --color-cell: #8a5bd0;
-  --color-cell-photo: #4f9a4c;
-  --color-cell-edge: #43207a;
-  --color-cell-detail: #fff6d8;
-  --color-slime: #8a5bd038;
+  --color-shallows: #0c3b3f;
+  --color-reef: #231f4a;
 
-  --color-heat: #b8460e;
-  --color-antibiotic: #0b7285;
-  --color-famine: #826000;
-  --color-phage: #b81f6c;
+  --color-red: #ff6f61;
+  --color-yellow: #ffd447;
+  --color-blue: #5cb8ff;
+  --color-ink: #0a1c26;
+  --color-membrane: #ffffff1f;
+  --color-socket: #06141c;
+  --color-socket-rim: #f3f7e8;
+  --color-select: #f3f7e8;
+  --color-predator: #3d0f18;
+  --color-puff-birth: #f3f7e8;
+  --color-puff-poison: #c6ff4a;
+  --color-puff-death: #8aa0a8;
 }
 
-@media (min-width: 56rem) {
+@media (min-width: 48rem) {
   :root {
-    --size-dish: min(100%, 44rem, 82dvh);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #14111d;
-    --color-surface: #201b2e;
-    --color-text: #f1edf9;
-    --color-text-muted: #aca4c0;
-    --color-border: #433b59;
-    --color-accent: #c09bf5;
-    --color-danger: #ff9187;
-
-    --color-agar: #2b2438;
-    --color-agar-rim: #4d4563;
-    --color-cell: #a67ce8;
-    --color-cell-photo: #72bd6c;
-    --color-cell-edge: #e2d0ff;
-    --color-cell-detail: #fff1c2;
-    --color-slime: #a67ce833;
-
-    --color-heat: #ff9a62;
-    --color-antibiotic: #5fd0e2;
-    --color-famine: #e3bd4e;
-    --color-phage: #ff86bd;
+    --size-panel: 9rem;
+    --size-chrome: calc(var(--size-panel) + 4rem);
   }
 }

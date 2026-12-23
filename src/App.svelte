@@ -1,152 +1,244 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { createDish } from "./dish";
+  import { drawOcean, drawPortrait } from "./draw";
   import {
-    GOAL,
-    THREAT_KEYS,
-    THREATS,
-    TRAIT_KEYS,
-    TRAITS,
-    growthFactor,
-    lethality,
-    newGame,
+    HEIGHT,
+    WIDTH,
+    fullAt,
+    kindOf,
+    newWorld,
+    offersFor,
+    orderChange,
     step,
-    type Trait,
+    type Blob,
+    type Body,
   } from "./sim";
 
-  const rng = Math.random;
+  const STEP = 1 / 30;
+  const SPEEDS = [1, 3];
   const number = new Intl.NumberFormat("en");
-  const percent = new Intl.NumberFormat("en", { style: "percent" });
-  const signed = new Intl.NumberFormat("en", { signDisplay: "exceptZero" });
 
-  const opening = newGame(rng);
-  let game = $state.raw(opening);
-  let population = $state(opening.population);
-  let report = $state("A hundred bacteria, one dish. Pick a mutation to begin.");
-  let busy = $state(false);
-  let dish: ReturnType<typeof createDish>;
+  // The world changes every frame, so it stays a plain object. The panel reads
+  // this snapshot, taken a few times a second.
+  let world = newWorld(Math.random);
+  let kinds = $state.raw<{ key: string; body: Body; count: number }[]>([]);
+  let population = $state(0);
+  let most = $state(0);
+  let offers = $state.raw<Body[]>([]);
+  let chosen = $state.raw<{ id: number; body: Body; waiting: Body | null } | null>(null);
+
+  /** The kind being watched has just died out. */
+  let lost = $state(false);
+
+  // Everything here moves, so people who prefer less motion start paused.
+  let paused = $state(matchMedia("(prefers-reduced-motion: reduce)").matches);
+  let speed = $state(1);
+  let ocean: HTMLCanvasElement;
+  let viewport: HTMLDivElement;
   let restartButton = $state<HTMLButtonElement>();
-  let firstOffer = $state<HTMLButtonElement>();
 
-  const owned = $derived(TRAIT_KEYS.filter((key) => game.traits[key]));
+  function snapshot() {
+    const found = new Map<string, { key: string; body: Body; count: number }>();
+    for (const { body } of world.blobs) {
+      const key = kindOf(body);
+      const kind = found.get(key);
+      if (kind) kind.count++;
+      else found.set(key, { key, body, count: 1 });
+    }
+    kinds = [...found.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+    const before = population;
+    population = world.blobs.length;
+    most = Math.max(most, population);
+    if (before && !population) void tick().then(() => restartButton?.focus());
 
-  function attachDish(canvas: HTMLCanvasElement) {
-    dish = createDish(canvas);
-    // Untracked: otherwise every turn would tear down and rebuild the dish.
-    untrack(() => dish.reset(game));
-    return () => dish.destroy();
-  }
-
-  function outcome(trait: Trait) {
-    // This turn is fully predictable, so preview it with the real rules.
-    const { state } = step(game, trait, rng);
-    return state.status === "extinct" ? "extinct" : number.format(state.population);
-  }
-
-  async function choose(trait: Trait) {
-    if (busy) return;
-    busy = true;
-    const turn = step(game, trait, rng);
-    await dish.play(turn, () => (population = turn.grown));
-    game = turn.state;
-    population = game.population;
-    report = `${TRAITS[trait].name} evolved. The colony grew to ${number.format(turn.grown)}, then the ${THREATS[turn.event.threat].toLowerCase()} killed ${number.format(turn.grown - game.population)}.`;
-    busy = false;
-    if (game.status !== "playing") {
-      await tick();
-      restartButton?.focus();
+    if (!chosen) return;
+    const current = world.blobs.find((blob) => blob.id === chosen!.id);
+    // If the chosen one dies, stay with its kind.
+    const next = current ?? fullest(kindOf(chosen.body));
+    if (next) show(next);
+    else {
+      chosen = null;
+      lost = true;
     }
   }
 
-  async function restart() {
-    game = newGame(rng);
-    population = game.population;
-    report = "A fresh dish. Pick a mutation to begin.";
-    dish.reset(game);
-    await tick();
-    firstOffer?.focus();
+  function fullest(key: string): Blob | undefined {
+    const free = world.blobs.filter((blob) => kindOf(blob.body) === key);
+    return free.sort(
+      (a, b) =>
+        Number(!!a.change) - Number(!!b.change) ||
+        b.energy / fullAt(b.body) - a.energy / fullAt(a.body),
+    )[0];
+  }
+
+  function show(blob: Blob) {
+    lost = false;
+    chosen = { id: blob.id, body: blob.body, waiting: blob.change };
+    offers = offersFor(world, blob.body);
+  }
+
+  function chooseKind(key: string) {
+    const blob = fullest(key);
+    if (!blob) return;
+    show(blob);
+    const x = (blob.x / WIDTH) * viewport.scrollWidth;
+    if (x < viewport.scrollLeft || x > viewport.scrollLeft + viewport.clientWidth)
+      viewport.scrollLeft = x - viewport.clientWidth / 2;
+  }
+
+  function tapOcean(event: MouseEvent) {
+    const box = ocean.getBoundingClientRect();
+    const scale = HEIGHT / box.height;
+    const x = (event.clientX - box.left) * scale;
+    const y = (event.clientY - box.top) * scale;
+    let best: Blob | undefined;
+    // At least a fingertip wide, however small the ocean is drawn.
+    let reach = Math.max(36, 24 * scale);
+    for (const blob of world.blobs) {
+      const distance = Math.hypot(blob.x - x, blob.y - y);
+      if (distance < reach) {
+        best = blob;
+        reach = distance;
+      }
+    }
+    if (best) show(best);
+    else chosen = null;
+  }
+
+  function change(next: Body) {
+    if (!chosen || chosen.waiting) return;
+    orderChange(world, chosen.id, next);
+    snapshot();
+  }
+
+  function restart() {
+    world = newWorld(Math.random);
+    chosen = null;
+    lost = false;
+    population = most = 0;
+    snapshot();
+    viewport.focus();
+  }
+
+  function live(canvas: HTMLCanvasElement) {
+    ocean = canvas;
+    // Untracked: otherwise every snapshot would tear this down and set it up again.
+    untrack(snapshot);
+    let frame = 0;
+    let last = performance.now();
+    let owed = 0;
+    let sinceSnapshot = 0;
+    const loop = (now: number) => {
+      // Capped, so returning to a background tab doesn't fast-forward the ocean.
+      const elapsed = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!paused) owed += elapsed * speed;
+      for (; owed >= STEP; owed -= STEP) step(world, STEP);
+      sinceSnapshot += elapsed;
+      if (sinceSnapshot > 0.25) {
+        sinceSnapshot = 0;
+        snapshot();
+      }
+      drawOcean(canvas, world, chosen?.id ?? null);
+      frame = requestAnimationFrame(loop);
+    };
+    const observer = new ResizeObserver(() => {
+      const density = Math.min(2, devicePixelRatio);
+      canvas.width = Math.round(canvas.clientWidth * density);
+      canvas.height = Math.round(canvas.clientHeight * density);
+    });
+    observer.observe(canvas);
+    frame = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }
+
+  const portrait = (body: Body) => (canvas: HTMLCanvasElement) => drawPortrait(canvas, body);
+
+  /** What it looks like, never what it does: finding that out is the game. */
+  function describe({ color, sockets }: Body) {
+    return `${color} body, ${sockets.join(", ")} ${sockets.length === 1 ? "socket" : "sockets"}`;
   }
 </script>
 
 <main>
-  <canvas {@attach attachDish}>Petri dish holding {number.format(population)} bacteria</canvas>
+  <header>
+    <h1 class="sr-only">Ocean</h1>
+    <p><strong class="population">{number.format(population)}</strong> alive</p>
+    <p class="muted">Most so far: {number.format(most)}</p>
+    <div class="controls">
+      <button type="button" onclick={() => (paused = !paused)}>{paused ? "Play" : "Pause"}</button>
+      <button
+        type="button"
+        aria-pressed={speed !== 1}
+        onclick={() => (speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
+      >
+        Fast
+      </button>
+    </div>
+  </header>
+
+  <!-- Focusable so it can be scrolled by keyboard; the same blobs are buttons in the panel below. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="viewport" role="region" aria-label="The ocean" tabindex="0" bind:this={viewport}>
+    <canvas {@attach live} onclick={tapOcean}></canvas>
+  </div>
 
   <div class="panel">
-    <header>
-      <h1>Evolution</h1>
-      <p class="muted">Generation {game.turn} of {GOAL}</p>
-      <p><strong class="population">{number.format(population)}</strong> bacteria</p>
-    </header>
-
-    <p role="status">{report}</p>
-
-    {#if game.status === "playing"}
-      <section aria-labelledby="threats">
-        <h2 id="threats">What's coming</h2>
-        <ol class="threats">
-          {#each game.forecast as event, i (game.turn + i)}
-            <li style:--threat="var(--color-{event.threat})">
-              <span class="muted">{["This turn", "Next turn", "After that"][i]}</span>
-              <strong>{THREATS[event.threat]}</strong>
-              <span>kills {percent.format(lethality(game.stats, event))}</span>
-            </li>
-          {/each}
-        </ol>
-      </section>
-
-      <section aria-labelledby="offers">
-        <h2 id="offers">Choose a mutation</h2>
-        <div class="offers">
-          <!-- Keyed by position on purpose: the buttons persist, so keyboard focus does too. -->
-          {#each game.offers as trait, i (i)}
-            {#snippet body()}
-              <strong>{TRAITS[trait].name}{game.traits[trait] ? ` (level ${game.traits[trait] + 1})` : ""}</strong>
-              <span class="muted">{TRAITS[trait].blurb}</span>
-              <span class="effects">
-                {#each Object.entries(TRAITS[trait].fx) as [stat, amount] (stat)}
-                  <span class={{ cost: amount < 0 }}>{signed.format(amount)} {stat}</span>
-                {/each}
-              </span>
-              <span>This turn: {number.format(game.population)} → {outcome(trait)}</span>
-            {/snippet}
-            {#if i === 0}
-              <button type="button" aria-disabled={busy} bind:this={firstOffer} onclick={() => choose(trait)}>{@render body()}</button>
-            {:else}
-              <button type="button" aria-disabled={busy} onclick={() => choose(trait)}>{@render body()}</button>
-            {/if}
-          {/each}
-        </div>
+    {#if !population}
+      <section>
+        <h2>Nothing is left</h2>
+        <p class="muted">The most you had alive was {number.format(most)}.</p>
+        <button type="button" bind:this={restartButton} onclick={restart}>Start a new ocean</button>
       </section>
     {:else}
-      <section aria-labelledby="result">
-        <h2 id="result">{game.status === "won" ? "Your colony survived" : "Extinct"}</h2>
-        <p>
-          {game.status === "won"
-            ? `${GOAL} generations, ${number.format(game.population)} bacteria still going.`
-            : `Your colony lasted ${game.turn} ${game.turn === 1 ? "generation" : "generations"}. Watch the threats two turns out, not just the next one.`}
-        </p>
-        <button type="button" bind:this={restartButton} onclick={restart}>Start a new colony</button>
+      <section aria-labelledby="kinds">
+        <h2 id="kinds">Your kinds</h2>
+        <div class="row">
+          {#each kinds as kind (kind.key)}
+            <button
+              type="button"
+              class="portrait"
+              aria-pressed={!!chosen && kindOf(chosen.body) === kind.key}
+              aria-label="{describe(kind.body)}: {kind.count} alive"
+              onclick={() => chooseKind(kind.key)}
+            >
+              <canvas {@attach portrait(kind.body)}></canvas>
+              <span>{number.format(kind.count)}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+
+      <section aria-labelledby="change">
+        <h2 id="change">{!chosen ? "Evolve" : chosen.waiting ? "Will change when it's full" : "Change this one into"}</h2>
+        <p role="status">{lost ? "That kind has died out." : ""}</p>
+        {#if !chosen}
+          <p class="muted">Tap a blob. When it's full it will change instead of splitting.</p>
+        {:else if chosen.waiting}
+          <div class="row">
+            <div class="portrait" role="img" aria-label={describe(chosen.waiting)}>
+              <canvas {@attach portrait(chosen.waiting)}></canvas>
+            </div>
+          </div>
+        {:else}
+          <div class="row">
+            {#each offers as offer (kindOf(offer))}
+              <button
+                type="button"
+                class="portrait"
+                aria-label={describe(offer)}
+                onclick={() => change(offer)}
+              >
+                <canvas {@attach portrait(offer)}></canvas>
+              </button>
+            {/each}
+          </div>
+        {/if}
       </section>
     {/if}
-
-    <section aria-labelledby="genome">
-      <h2 id="genome">Your bacteria</h2>
-      <dl>
-        <div>
-          <dt>Growth</dt>
-          <dd>×{growthFactor(game.stats).toFixed(1)}</dd>
-        </div>
-        {#each THREAT_KEYS as key (key)}
-          <div>
-            <dt>{THREATS[key]}</dt>
-            <dd>{signed.format(game.stats[key])}</dd>
-          </div>
-        {/each}
-      </dl>
-      {#if owned.length}
-        <p class="muted">{owned.map((key) => TRAITS[key].name + (game.traits[key]! > 1 ? ` ×${game.traits[key]}` : "")).join(", ")}</p>
-      {/if}
-    </section>
   </div>
 </main>
 
@@ -160,126 +252,124 @@
   }
   main {
     display: grid;
-    gap: var(--space-5);
-    max-width: var(--size-page);
-    margin-inline: auto;
-    padding: var(--space-4);
-  }
-  canvas {
-    width: var(--size-dish);
-    aspect-ratio: 1;
-    justify-self: center;
-  }
-  .panel {
-    display: grid;
-    gap: var(--space-5);
-    align-content: start;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    block-size: 100dvh;
   }
   h1,
   h2,
-  p,
-  ol,
-  dl,
-  dd {
+  p {
     margin: 0;
-    padding: 0;
-  }
-  h1,
-  h2 {
-    font-size: var(--text-lg);
-    line-height: var(--leading-tight);
   }
   h2 {
-    font-size: var(--text-base);
     margin-block-end: var(--space-2);
-  }
-  strong {
-    font-weight: var(--weight-bold);
+    font-size: var(--text-base);
+    line-height: var(--leading-tight);
   }
   .muted {
     color: var(--color-text-muted);
   }
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
   .population {
     font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
     font-variant-numeric: tabular-nums;
   }
-  .threats {
-    display: grid;
-    gap: var(--space-1);
-    list-style: none;
-  }
-  .threats li {
-    display: grid;
-    grid-template-columns: 1fr 1.3fr auto;
+  .controls {
+    display: flex;
     gap: var(--space-2);
+    margin-inline-start: auto;
   }
-  .threats strong {
-    color: var(--threat);
+  .viewport {
+    overflow: auto hidden;
   }
-  .offers {
+  .viewport > canvas {
+    display: block;
+    block-size: 100%;
+    aspect-ratio: 20 / 9;
+    margin-inline: auto;
+    cursor: pointer;
+  }
+  .panel {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3) var(--space-6);
+    align-content: start;
+    block-size: var(--size-panel);
+    overflow-y: auto;
+    padding: var(--space-3) var(--space-4);
+  }
+  .row {
+    display: flex;
     gap: var(--space-2);
+    overflow-x: auto;
+    /* Room for the focus ring inside the scroller. */
+    padding: var(--space-1);
   }
   button {
-    display: grid;
-    gap: var(--space-1);
-    padding: var(--space-3) var(--space-4);
+    min-block-size: var(--size-target);
+    min-inline-size: var(--size-target);
+    padding: var(--space-1) var(--space-4);
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: inherit;
     font: inherit;
-    text-align: start;
     cursor: pointer;
     transition: border-color var(--duration-fast) var(--ease-out);
   }
   button:hover {
     border-color: var(--color-accent);
   }
-  button:focus-visible {
+  button[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background: var(--color-pressed);
+  }
+  button:focus-visible,
+  .viewport:focus-visible {
     outline: var(--focus-width) solid var(--color-accent);
-    outline-offset: var(--focus-width);
+    outline-offset: calc(-1 * var(--focus-width));
   }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
-  }
-  section > button {
-    margin-block-start: var(--space-4);
-  }
-  .effects {
+  .portrait {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    font-weight: var(--weight-bold);
-  }
-  .cost {
-    color: var(--color-danger);
-  }
-  dl {
-    display: grid;
-    gap: var(--space-1);
-  }
-  dl + p {
-    margin-block-start: var(--space-2);
-  }
-  dl div {
-    display: flex;
-    justify-content: space-between;
-  }
-  dd {
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
     font-variant-numeric: tabular-nums;
   }
-  @media (min-width: 56rem) {
-    main {
-      grid-template-columns: 1fr var(--size-panel);
-      gap: var(--space-6);
-      padding: var(--space-5);
+  .portrait canvas {
+    inline-size: var(--size-portrait);
+    block-size: var(--size-portrait);
+  }
+  section > button {
+    margin-block-start: var(--space-3);
+  }
+  @media (min-width: 48rem) {
+    .panel {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    canvas {
-      position: sticky;
-      inset-block-start: var(--space-5);
+    .viewport {
+      display: grid;
+      align-content: center;
+    }
+    /* Wide screens show the whole ocean, so it never needs to scroll. */
+    .viewport > canvas {
+      block-size: auto;
+      inline-size: min(100%, (100dvh - var(--size-chrome)) * 20 / 9);
     }
   }
 </style>
