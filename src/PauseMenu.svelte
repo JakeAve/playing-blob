@@ -1,10 +1,13 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { louder, quieter, volumeOf, type MusicSetting } from "./music";
 
   let {
     population,
     sound,
     onsound,
+    music,
+    onmusic,
     onplay,
     onhistory,
     onrestart,
@@ -13,6 +16,8 @@
     population: number;
     sound: boolean;
     onsound: () => void;
+    music: MusicSetting;
+    onmusic: (next: MusicSetting) => void;
     onplay: () => void;
     onhistory: () => void;
     onrestart: () => void;
@@ -52,6 +57,23 @@
         <button type="button" role="switch" aria-checked={sound} onclick={onsound}>
           <Icon name={sound ? "sound" : "mute"} /><span>Sound effects</span><span class="switch"></span>
         </button>
+        <div class="music">
+          <button type="button" role="switch" aria-checked={music.on} onclick={() => onmusic({ ...music, on: !music.on })}>
+            <Icon name="music" /><span>Music</span><span class="switch"></span>
+          </button>
+          <div class="rocker" role="group" aria-label="Music volume">
+            <button type="button" aria-label="Quieter" aria-disabled={!music.on} onclick={() => onmusic(quieter(music))}>
+              <Icon name="mute" />
+            </button>
+            <div class="steps" aria-hidden="true">
+              {#each [1, 2, 3, 4] as step (step)}<i class={{ lit: volumeOf(music) >= step }}></i>{/each}
+            </div>
+            <button type="button" aria-label="Louder" onclick={() => onmusic(louder(music))}>
+              <Icon name="sound" />
+            </button>
+          </div>
+          <p class="sr-only" role="status">{music.on ? `Music volume ${music.level} of 4` : "Music off"}</p>
+        </div>
         <button type="button" onclick={onhistory}>
           <Icon name="history" /><span>History</span><Icon name="more" />
         </button>
@@ -125,7 +147,8 @@
     outline: var(--focus-width) solid var(--color-text-muted);
     outline-offset: var(--border-width);
   }
-  .rows > button {
+  .rows > button,
+  .music > button {
     gap: var(--space-3);
     padding: 0 var(--space-1);
     border: 0;
@@ -134,7 +157,8 @@
     background: none;
     text-align: start;
   }
-  .rows span:nth-child(2) {
+  .rows [role="switch"] > span:first-of-type,
+  .rows > button > span:first-of-type {
     flex: 1;
   }
   .rows :global(svg) {
@@ -155,6 +179,49 @@
     block-size: var(--size-icon);
     border-radius: var(--radius-full);
     background: var(--color-text-muted);
+  }
+  .music {
+    border-block-start: var(--border-width) solid var(--color-pressed);
+  }
+  .music > button {
+    border: 0;
+  }
+  .rocker {
+    display: flex;
+    align-items: center;
+    margin-block-end: var(--space-2);
+    margin-inline-start: var(--space-6);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+  }
+  .rocker > button {
+    flex: none;
+    inline-size: var(--size-chip);
+    min-block-size: var(--size-target);
+    border: 0;
+    background: none;
+  }
+  .steps {
+    display: flex;
+    flex: 1;
+    gap: var(--space-1);
+  }
+  .steps > i {
+    flex: 1;
+    block-size: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-pressed);
+  }
+  .steps > .lit {
+    background: var(--color-accent);
+  }
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   [aria-checked="true"] > .switch {
     border-color: var(--color-accent);

@@ -4,6 +4,7 @@
   import { drawOcean, drawPortrait } from "./draw";
   import History from "./History.svelte";
   import Icon from "./Icon.svelte";
+  import { musicPlayer, volumeOf, type MusicSetting } from "./music";
   import PauseMenu from "./PauseMenu.svelte";
   import Sheet, { type Stop } from "./Sheet.svelte";
   import { speakers, type Sound } from "./sound";
@@ -29,6 +30,10 @@
   const number = new Intl.NumberFormat("en");
   const SOUND_OFF = "playing-blob-sound-off";
   const sounds = speakers();
+  const MUSIC = "playing-blob-music";
+  /** What the top bar's button silenced, so it can bring it back. */
+  const HUSHED = "playing-blob-hushed";
+  const music = musicPlayer();
 
   /** How many species fit in the panel's one row before it is opened. */
   const ROW = 6;
@@ -72,6 +77,33 @@
 
   let muted = $state(savedMute());
 
+  let musicSetting = $state.raw(savedMusic());
+  untrack(() => music.setVolume(volumeOf(musicSetting)));
+  const audible = $derived(!muted || musicSetting.on);
+
+  function save(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Remembered until the page closes.
+    }
+  }
+
+  function savedMusic(): MusicSetting {
+    try {
+      const { on, level } = JSON.parse(localStorage.getItem(MUSIC) ?? "null") ?? {};
+      return { on: on === true, level: [1, 2, 3, 4].includes(level) ? level : 3 };
+    } catch {
+      return { on: false, level: 3 };
+    }
+  }
+
+  function setMusic(next: MusicSetting) {
+    musicSetting = next;
+    save(MUSIC, JSON.stringify(next));
+    music.setVolume(volumeOf(next));
+  }
+
   function savedMute() {
     try {
       return localStorage.getItem(SOUND_OFF) === "true";
@@ -80,14 +112,34 @@
     }
   }
 
-  function toggleSound() {
-    muted = !muted;
-    try {
-      localStorage.setItem(SOUND_OFF, String(muted));
-    } catch {
-      // Remembered until the page closes.
-    }
+  function setEffects(on: boolean) {
+    muted = !on;
+    save(SOUND_OFF, String(muted));
     wake();
+  }
+
+  /** Effects and music together: silences both, then brings back whichever were on. */
+  function toggleSound() {
+    if (audible) {
+      save(HUSHED, JSON.stringify({ effects: !muted, music: musicSetting.on }));
+      setEffects(false);
+      setMusic({ ...musicSetting, on: false });
+      return;
+    }
+    let had = { effects: true, music: false };
+    try {
+      had = JSON.parse(localStorage.getItem(HUSHED) ?? "null") ?? had;
+    } catch {
+      // Just the effects, then.
+    }
+    // Used once, so switching both off by hand later doesn't bring old choices back.
+    try {
+      localStorage.removeItem(HUSHED);
+    } catch {
+      // Nothing was saved.
+    }
+    setEffects(had.effects);
+    setMusic({ ...musicSetting, on: had.music });
   }
 
   function hear(sound: Sound) {
@@ -97,6 +149,7 @@
   // Browsers only allow sound once the player has tapped or pressed a key.
   function wake() {
     if (!muted) sounds.wake();
+    music.wake();
   }
 
   // Browsers that block storage throw here. The hints then just come back next time.
@@ -119,6 +172,7 @@
   }
 
   function snapshot() {
+    music.follow(world);
     const nowDue = hintsDue(world);
     if (nowDue > due && nowDue > read) {
       hear("hint");
@@ -346,11 +400,11 @@
         type="button"
         class="glass"
         aria-label="Sound"
-        title={muted ? "Sound on" : "Sound off"}
-        aria-pressed={!muted}
+        title={audible ? "Sound off" : "Sound on"}
+        aria-pressed={audible}
         onclick={toggleSound}
       >
-        <Icon name={muted ? "mute" : "sound"} />
+        <Icon name={audible ? "sound" : "mute"} />
       </button>
       <button
         type="button"
@@ -462,7 +516,9 @@
   <PauseMenu
     {population}
     sound={!muted}
-    onsound={toggleSound}
+    onsound={() => setEffects(muted)}
+    music={musicSetting}
+    onmusic={setMusic}
     onplay={play}
     onhistory={() => (reading = world)}
     onrestart={restart}
