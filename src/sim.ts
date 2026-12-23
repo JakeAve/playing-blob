@@ -160,6 +160,8 @@ export type Puff = {
 };
 /** How many of each species were alive at one moment. Absent means none. */
 export type Census = { time: number; total: number; counts: Map<string, number> };
+/** A moment worth hearing. */
+export type Cue = "meal" | "poison" | "split" | "evolved" | "death" | "eaten" | "arrives";
 export type World = {
   rng: Rng;
   time: number;
@@ -180,6 +182,8 @@ export type World = {
   /** Food stays thin until this time. */
   famineUntil: number;
   puffs: Puff[];
+  /** What happened in the last step. */
+  cues: Cue[];
   offers: Map<string, Body[]>;
   /** Every species so far by id, in order of first appearance. */
   species: Map<string, Body>;
@@ -441,7 +445,7 @@ function chance(world: World) {
 
 /** A lone predator or a pack: same colors, same side, same time to leave. */
 function sendPredators(
-  { luck, time, predators }: World,
+  { luck, time, predators, cues }: World,
   size: number,
   count: number,
   stay: Span,
@@ -451,6 +455,7 @@ function sendPredators(
   const colors = [...from];
   while (colors.length > count) colors.splice(Math.floor(luck() * colors.length), 1);
   const until = time + between(luck, stay);
+  cues.push("arrives");
   for (let i = 0; i < size; i++)
     predators.push({
       ...entry(luck, heading, PREDATOR_GONE),
@@ -492,6 +497,7 @@ export function newWorld(rng: Rng): World {
     },
     famineUntil: 0,
     puffs: [],
+    cues: [],
     offers: new Map(),
     species: new Map(),
     history: [],
@@ -650,13 +656,16 @@ function feed(world: World, blob: Blob, dt: number) {
   } else {
     blob.energy += 1;
   }
-  world.puffs.push({ x: target.x, y: target.y, age: 0, kind: poison ? "poison" : "meal" });
+  const bite = poison ? "poison" : "meal";
+  world.puffs.push({ x: target.x, y: target.y, age: 0, kind: bite });
+  world.cues.push(bite);
 }
 
 function reproduce(world: World, blob: Blob) {
   if (blob.energy < fullAt(blob.body)) return;
   world.puffs.push({ x: blob.x, y: blob.y, age: 0, kind: "birth" });
   blob.energy = BIRTH_ENERGY;
+  world.cues.push(blob.change ? "evolved" : "split");
   if (blob.change) {
     blob.body = blob.change;
     blob.change = null;
@@ -696,6 +705,7 @@ function hunt(world: World, hunter: Predator, dt: number) {
   swim(world, hunter, target, PREDATOR_SPEED, -PREDATOR_GONE * 2, hunter.until, dt);
   if (!prey || Math.hypot(prey.x - hunter.x, prey.y - hunter.y) > PREDATOR_RADIUS) return;
   prey.energy = 0;
+  world.cues.push("eaten");
   hunter.digesting = PREDATOR_DIGEST;
 }
 
@@ -703,6 +713,7 @@ function hunt(world: World, hunter: Predator, dt: number) {
 export function step(world: World, dt: number) {
   const { rng } = world;
   world.time += dt;
+  world.cues = [];
   for (const food of world.food) {
     food.x += food.vx * dt;
     food.y += food.vy * dt;
@@ -724,6 +735,9 @@ export function step(world: World, dt: number) {
 
   const dead = world.blobs.filter((blob) => blob.energy <= 0);
   world.blobs = world.blobs.filter((blob) => blob.energy > 0);
+  // A blob that was eaten is heard as that, not as a death as well.
+  const starved = dead.length - world.cues.filter((cue) => cue === "eaten").length;
+  for (let i = 0; i < starved; i++) world.cues.push("death");
   for (const blob of dead) {
     world.puffs.push({ x: blob.x, y: blob.y, age: 0, kind: "death" });
     if (!blob.change) continue;

@@ -12,6 +12,9 @@ costs. The rest is yours to work out.
 
 Luck is part of it. The ocean doesn't care how well you're doing.
 
+Sound starts with your first tap, and the Sound button turns it off. The recordings are
+from rubberduck's public domain (CC0) packs on [OpenGameArt](https://opengameart.org).
+
 ![A colony of 48 blobs of several species, with a predator among them](docs/gameplay.png)
 
 ## Play
