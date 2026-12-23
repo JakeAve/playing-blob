@@ -17,6 +17,8 @@
   const highest = (values: number[]) => values.reduce((a, b) => Math.max(a, b), 0);
 
   const history = $derived(world.history);
+  /** Not zero in an ocean taken over partway through. */
+  const start = $derived(history[0]!.time);
   const end = $derived(history.at(-1)!.time);
   const most = $derived(highest(history.map((census) => census.total)));
 
@@ -27,19 +29,20 @@
   let focused = $state<string | null>(null);
   const at = $derived(picked ?? history.length - 1);
 
-  const x = (time: number) => LEFT + (time / (end || 1)) * (width - LEFT - RIGHT);
+  const x = (time: number) => LEFT + ((time - start) / (end - start || 1)) * (width - LEFT - RIGHT);
   const y = (count: number) => height - BOTTOM - (count / most) * (height - TOP - BOTTOM);
 
   const clock = (time: number) =>
     `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}`;
 
   /** Round steps, no more than about `most` of them. */
-  function ticks(top: number, steps: number[], most: number) {
-    const gap = steps.find((step) => top / step <= most) ?? top;
-    return Array.from({ length: Math.floor(top / gap) + 1 }, (_, i) => i * gap);
+  function ticks(from: number, to: number, steps: number[], most: number) {
+    const gap = steps.find((step) => (to - from) / step <= most) ?? to - from;
+    const first = Math.ceil(from / gap);
+    return Array.from({ length: Math.floor(to / gap) - first + 1 }, (_, i) => (first + i) * gap);
   }
-  const times = $derived(ticks(end, [5, 15, 30, 60, 120, 300, 600, 1200, 3600], width / 80));
-  const counts = $derived(ticks(most, [1, 2, 5, 10, 20, 50, 100, 200, 500], 5));
+  const times = $derived(ticks(start, end, [5, 15, 30, 60, 120, 300, 600, 1200, 3600], width / 80));
+  const counts = $derived(ticks(0, most, [1, 2, 5, 10, 20, 50, 100, 200, 500], 5));
 
   /** Touches zero on the way in and out, and draws nothing while a species is gone. */
   function path(values: number[]) {
@@ -74,7 +77,8 @@
 
   function point(event: PointerEvent & { currentTarget: SVGSVGElement }) {
     const box = event.currentTarget.getBoundingClientRect();
-    const time = ((event.clientX - box.left - LEFT) / (width - LEFT - RIGHT)) * end;
+    const along = (event.clientX - box.left - LEFT) / (width - LEFT - RIGHT);
+    const time = start + along * (end - start);
     let best = 0;
     history.forEach((census, i) => {
       if (Math.abs(census.time - time) < Math.abs(history[best]!.time - time)) best = i;
@@ -111,7 +115,7 @@
           <text x={LEFT - 8} y={y(count)} dy="0.35em" text-anchor="end">{number.format(count)}</text>
         {/each}
         {#each times as time (time)}
-          <text x={x(time)} y={height - 4} text-anchor={time ? "middle" : "start"}>{clock(time)}</text>
+          <text x={x(time)} y={height - 4} text-anchor={time > start ? "middle" : "start"}>{clock(time)}</text>
         {/each}
         <line class="crosshair" x1={x(history[at]!.time)} x2={x(history[at]!.time)} y1={TOP} y2={height - BOTTOM} />
         <path class={["total", focused && "faded"]} d={path(totals)} />
