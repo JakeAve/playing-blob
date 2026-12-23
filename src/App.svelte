@@ -118,6 +118,15 @@
     wake();
   }
 
+  // What was silenced is only good until something else changes the sound.
+  function forgetHushed() {
+    try {
+      localStorage.removeItem(HUSHED);
+    } catch {
+      // Nothing was saved.
+    }
+  }
+
   /** Effects and music together: silences both, then brings back whichever were on. */
   function toggleSound() {
     if (audible) {
@@ -132,12 +141,7 @@
     } catch {
       // Just the effects, then.
     }
-    // Used once, so switching both off by hand later doesn't bring old choices back.
-    try {
-      localStorage.removeItem(HUSHED);
-    } catch {
-      // Nothing was saved.
-    }
+    forgetHushed();
     setEffects(had.effects);
     setMusic({ ...musicSetting, on: had.music });
   }
@@ -516,9 +520,15 @@
   <PauseMenu
     {population}
     sound={!muted}
-    onsound={() => setEffects(muted)}
+    onsound={() => {
+      forgetHushed();
+      setEffects(muted);
+    }}
     music={musicSetting}
-    onmusic={setMusic}
+    onmusic={(next) => {
+      forgetHushed();
+      setMusic(next);
+    }}
     onplay={play}
     onhistory={() => (reading = world)}
     onrestart={restart}
