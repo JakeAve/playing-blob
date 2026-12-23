@@ -12,6 +12,8 @@
     onshare,
     onhistory,
     onrestart,
+    own,
+    onown,
     onclose,
   }: {
     population: number;
@@ -23,6 +25,9 @@
     onshare: () => void;
     onhistory: () => void;
     onrestart: () => void;
+    /** In a friend's ocean, what to call going to the player's own. It replaces Restart. */
+    own: string | undefined;
+    onown: () => void;
     /** The menu goes, but the game stays paused. */
     onclose: () => void;
   } = $props();
@@ -84,7 +89,11 @@
         <button type="button" onclick={onhistory}>
           <Icon name="history" /><span>History</span><Icon name="more" />
         </button>
-        <button type="button" onclick={() => (sure = true)}><Icon name="restart" /><span>Restart</span></button>
+        {#if own}
+          <button type="button" onclick={onown}><Icon name="restart" /><span>{own}</span></button>
+        {:else}
+          <button type="button" onclick={() => (sure = true)}><Icon name="restart" /><span>Restart</span></button>
+        {/if}
       </div>
     </div>
   {/if}

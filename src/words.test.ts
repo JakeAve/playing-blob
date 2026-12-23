@@ -1,7 +1,8 @@
 import { expect, test } from "vite-plus/test";
+import { play } from "./play";
 import { mutations, speedOf, type Body, type FoodKind } from "./sim";
 import { PREDATOR_SPEED } from "./tuning";
-import { caption, clock, tally } from "./words";
+import { caption, clock, sizeUp, tally, timeKept } from "./words";
 
 const BODY: Body = {
   colors: ["red", "blue"],
@@ -56,4 +57,19 @@ test("a moment is told by its blobs, species and time", () => {
   expect(tally(1, 1)).toBe("1 blob, 1 species");
   expect(clock(462.9)).toBe("7:42");
   expect(clock(5)).toBe("0:05");
+});
+
+test("a friend is told what is in the ocean, and of predators only if there are any", () => {
+  const { world } = play(1, 0);
+  world.predators = [];
+  const size = `${tally(world.blobs.length, 1)}.`;
+  expect(sizeUp(world)).toBe(size);
+  world.predators = [{ x: 0, y: 0, heading: 0, colors: ["red"], digesting: 0, until: 9 }];
+  expect(sizeUp(world)).toBe(`${size} Predators are here.`);
+});
+
+test("the time kept going runs from taking over to the last census with a blob", () => {
+  const at = (time: number, total: number) => ({ time, total, counts: new Map() });
+  expect(timeKept([at(50, 4), at(51, 6), at(300, 1), at(300.5, 0)])).toBe(250);
+  expect(timeKept([at(50, 0)])).toBe(0);
 });

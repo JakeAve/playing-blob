@@ -30,15 +30,23 @@ function byPlayed(): string[] {
     .map(({ id }) => id);
 }
 
+/** Taken over from someone else: its history starts partway. */
+export const isFriends = ({ history }: World) => history[0]!.time > 0;
+
 /** The last played ocean that is alive and wasn't taken over from someone else. */
 function lastOwn(): string | undefined {
   return byPlayed().findLast((id) => {
     const world = read(id);
-    return world?.blobs.length && world.history[0]!.time === 0;
+    return world?.blobs.length && !isFriends(world);
   });
 }
 
 export const hasOwnOcean = () => lastOwn() !== undefined;
+
+const MOMENT = "#m=";
+export const hasMoment = (hash: string) => hash.startsWith(MOMENT);
+/** The moment in a share link's hash, or null if it can't be read. */
+export const momentIn = (hash: string) => fromLink(hash.slice(MOMENT.length)).catch(() => null);
 
 /** Holds a game until the page closes. False if another tab has it. */
 function hold(id: string): Promise<boolean> {
@@ -80,8 +88,8 @@ export async function openGame(url: URL): Promise<{
     how: bad ? ("bad-link" as const) : how,
     note,
   });
-  if (asked === null && hash.startsWith("#m=")) {
-    const moment = await fromLink(hash.slice("#m=".length)).catch(() => null);
+  if (asked === null && hasMoment(hash)) {
+    const moment = await momentIn(hash);
     if (moment) {
       const id = newId();
       await hold(id);

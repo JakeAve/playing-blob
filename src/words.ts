@@ -1,4 +1,4 @@
-import type { Body, World } from "./sim";
+import { living, type Body, type Census, type World } from "./sim";
 
 /** One for each step of the opening, in the order the ocean brings them. */
 export const HINTS = [
@@ -28,6 +28,16 @@ export const clock = (time: number) =>
 /** How full an ocean is. "Species" is the same for one and for many. */
 export const tally = (blobs: number, species: number) =>
   `${number.format(blobs)} ${blobs === 1 ? "blob" : "blobs"}, ${number.format(species)} species`;
+
+/** What someone opening a link is about to take over. */
+export const sizeUp = (world: World) =>
+  `${tally(world.blobs.length, living(world).length)}.${world.predators.length ? " Predators are here." : ""}`;
+
+/** How long the blobs lasted, in seconds. Not from the ocean's clock, which outlives them. */
+export function timeKept(history: Census[]): number {
+  const start = history[0]!.time;
+  return (history.findLast(({ total }) => total > 0)?.time ?? start) - start;
+}
 
 /** What a body looks like, for those who can't see it. */
 export function describe({ colors, sockets, tails, aware, wary }: Body) {
