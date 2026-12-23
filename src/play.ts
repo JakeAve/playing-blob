@@ -3,7 +3,7 @@ import { eats, newWorld, offersFor, orderChange, seeded, step, type Size, type W
 import { STEP } from "./tuning";
 
 /** How many steps go by between a player's moves: five seconds. */
-const LOOKS = 5 / STEP;
+const LOOKS = Math.round(5 / STEP);
 
 /** Someone paying attention: evolves a kind for any food that is going to waste. */
 export function adapt(world: World) {
