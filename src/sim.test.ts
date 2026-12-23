@@ -11,11 +11,12 @@ import {
   seeded,
   splitsAt,
   step,
+  upkeep,
   type Body,
   type Color,
   type FoodKind,
 } from "./sim";
-import { HEIGHT, WIDTH } from "./tuning";
+import { BUD_ENERGY, FAMINE_STAY, HEIGHT, VACUOLE_ENERGY, WIDTH } from "./tuning";
 
 /** An ocean where nothing happens unless the test makes it. */
 const quiet = () => ({
@@ -127,6 +128,13 @@ test("budding splits sooner and a vacuole later, and no change makes energy from
       expect(world.blobs.map((b) => b.body.splitting)).toEqual([to, to]);
       expect(world.blobs.reduce((sum, b) => sum + b.energy, 0)).toBeLessThan(before);
     }
+});
+
+test("without a bite, a new vacuole blob outlasts any famine and a new bud not even an average one", () => {
+  const [shortest, longest] = FAMINE_STAY;
+  const lasts = (energy: number) => energy / upkeep(RED_TRIANGLE);
+  expect(lasts(VACUOLE_ENERGY)).toBeGreaterThan(longest);
+  expect(lasts(BUD_ENERGY)).toBeLessThan((shortest + longest) / 2);
 });
 
 test("a change outlives the blob it was given to", () => {

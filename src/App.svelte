@@ -19,6 +19,7 @@
     living,
     newWorld,
     offersFor,
+    offersLeft,
     orderChange,
     radiusOf,
     resize,
@@ -34,7 +35,7 @@
   import { trendOf } from "./trend";
   import { STEP } from "./tuning";
   import { viewOf } from "./view";
-  import { HINTS, hintsDue } from "./words";
+  import { HINTS, hintsDue, newOptions } from "./words";
 
   const SPEEDS = [1, 3];
   /** How long a new food is news, in seconds. */
@@ -51,6 +52,7 @@
   let population = $state(0);
   let most = $state(0);
   let offers = $state.raw<Body[]>([]);
+  let countdown = $state("");
   let chosen = $state.raw<
     (Pick<Blob, "id" | "body" | "generation" | "line"> & { waiting: Body | null }) | null
   >(null);
@@ -135,15 +137,18 @@
     lost = false;
     const { id, body, generation, line, change: waiting } = blob;
     chosen = { id, body, generation, line, waiting };
-    offers = offersFor(world, blob.body);
+    // Waiting blobs show no cards, and a lowered panel shows none either.
+    offers = waiting ? [] : offersFor(world, body, panel === "open");
+    // In real seconds, so it counts true at any speed.
+    countdown = newOptions(offersLeft(world, body) / speed);
   }
 
   function chooseSpecies(id: string) {
     const blob = fullest(world, id);
     if (!blob) return;
     sound.hear("tap");
-    show(blob);
     panel = "open";
+    show(blob);
   }
 
   function tapOcean(event: MouseEvent) {
@@ -162,8 +167,8 @@
     }
     if (best) {
       sound.hear("tap");
-      show(best);
       panel = "open";
+      show(best);
     } else {
       chosen = null;
       if (panel === "open") panel = "low";
@@ -189,6 +194,7 @@
 
   function changeSpeed() {
     speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!;
+    snapshot();
   }
 
   const keep = () => saveGame(id, world);
@@ -329,7 +335,14 @@
         {#if chosen}
           <Lineage generation={chosen.generation} line={chosen.line} />
         {/if}
-        <Evolve from={chosen?.body} waiting={chosen?.waiting} {offers} {news} onchange={change} />
+        <Evolve
+          from={chosen?.body}
+          waiting={chosen?.waiting}
+          {offers}
+          {countdown}
+          {news}
+          onchange={change}
+        />
       {/if}
     {/snippet}
   </Sheet>

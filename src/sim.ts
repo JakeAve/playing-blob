@@ -114,7 +114,10 @@ export type World = Size & {
   puffs: Puff[];
   /** What happened in the last step. */
   cues: Cue[];
-  offers: Map<string, Body[]>;
+  /** What each species is offered, and until when. */
+  offers: Map<string, { bodies: Body[]; until: number }>;
+  /** When each species' player last had each change on show. */
+  offered: Map<string, number>;
   /** Every species so far by id, in order of first appearance. */
   species: Map<string, Body>;
   /** One census a second, ending with the one that finds nobody. */
@@ -224,30 +227,46 @@ export function mutations(
 
 /**
  * Up to three changes of diet and one of body parts, so neither crowds out the other.
- * They stay put until one is used.
+ * They last until one is used or their time is up. Whatever has gone longest without
+ * being on show comes first, so every change gets its turn. Say when nobody is looking.
  */
-export function offersFor(world: World, parent: Body): Body[] {
+export function offersFor(world: World, parent: Body, onShow = true): Body[] {
   const key = kindOf(parent);
-  let offers = world.offers.get(key);
-  if (!offers) {
-    const pool = mutations(parent, world.menu, world);
-    const draw = (from: Body[], count: number) =>
-      Array.from({ length: Math.min(count, from.length) }, () =>
-        from.splice(Math.floor(world.rng() * from.length), 1),
-      ).flat();
-    const samePart = (next: Body) =>
-      parts(next) === parts(parent) && next.splitting === parent.splitting;
-    offers = [
-      ...draw(pool.filter(samePart), tune.DIET_OFFERS),
-      ...draw(
-        pool.filter((next) => !samePart(next)),
-        tune.PART_OFFERS,
-      ),
-    ];
-    world.offers.set(key, offers);
-  }
-  return offers;
+  const seen = (next: Body) => `${key}>${kindOf(next)}`;
+  const show = (bodies: Body[]) => {
+    if (onShow) for (const next of bodies) world.offered.set(seen(next), world.time);
+    return bodies;
+  };
+  const held = world.offers.get(key);
+  if (held && world.time < held.until) return show(held.bodies);
+  const pool = mutations(parent, world.menu, world);
+  const draw = (from: Body[], count: number) => {
+    const picked = from
+      .map((next) => ({ next, at: world.offered.get(seen(next)) ?? -1, tie: world.rng() }))
+      .sort((a, b) => a.at - b.at || a.tie - b.tie)
+      .slice(0, count)
+      .map(({ next }) => next);
+    // In the pool's order, so a card that stays doesn't jump about.
+    return from.filter((next) => picked.includes(next));
+  };
+  const samePart = (next: Body) =>
+    parts(next) === parts(parent) && next.splitting === parent.splitting;
+  const bodies = [
+    ...draw(pool.filter(samePart), tune.DIET_OFFERS),
+    ...draw(
+      pool.filter((next) => !samePart(next)),
+      tune.PART_OFFERS,
+    ),
+  ];
+  // With nothing left over, a new set would be the same one, so this one stays.
+  const until = bodies.length < pool.length ? world.time + tune.OFFERS_LAST : Infinity;
+  world.offers.set(key, { bodies, until });
+  return show(bodies);
 }
+
+/** Seconds of play until a species gets new offers. Infinity when there are none to come. */
+export const offersLeft = (world: World, parent: Body) =>
+  (world.offers.get(kindOf(parent))?.until ?? Infinity) - world.time;
 
 /** Ask one blob to split into two changed blobs the next time it is full. */
 export function orderChange(world: World, id: number, next: Body) {
@@ -478,6 +497,7 @@ export function newWorld(
     puffs: [],
     cues: [],
     offers: new Map(),
+    offered: new Map(),
     species: new Map(),
     history: [],
   };

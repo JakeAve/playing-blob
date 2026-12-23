@@ -30,9 +30,9 @@ export const BRISTLE_EFFORT = 0.01;
 
 /** What each of the two blobs has after a split. A blob splits once it has enough for both. */
 export const BIRTH_ENERGY = 2;
-/** The same with budding: splits sooner, but a new blob can't outlast most famines. */
+/** The same with budding: splits sooner, but a new plain blob starves in an average famine. */
 export const BUD_ENERGY = 1.5;
-/** And with a vacuole: splits later, but a new blob can outlast any famine. */
+/** And with a vacuole: splits later, but a new plain blob can outlast any famine. */
 export const VACUOLE_ENERGY = 3;
 /** More needed to split for each extra color or receptor. */
 export const DIET_FULL = 1;
@@ -91,6 +91,8 @@ export const WALL_PUSH = 1.5;
 /** How many changes of diet, and of body parts, are on offer at once. */
 export const DIET_OFFERS = 3;
 export const PART_OFFERS = 1;
+/** Seconds a species' offers last before a new set is drawn. */
+export const OFFERS_LAST = 30;
 
 // ---- Predators ----
 
