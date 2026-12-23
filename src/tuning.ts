@@ -28,10 +28,12 @@ export const BRISTLE_EFFORT = 0.01;
 
 // ---- Splitting ----
 
-/** What each of the two blobs has after a split. */
+/** What each of the two blobs has after a split. A blob splits once it has enough for both. */
 export const BIRTH_ENERGY = 2;
-/** A plain blob splits at this much: enough for both halves. */
-export const FULL = 2 * BIRTH_ENERGY;
+/** The same with budding: splits sooner, but a new plain blob starves in an average famine. */
+export const BUD_ENERGY = 1.5;
+/** And with a vacuole: splits later, but a new plain blob can outlast any famine. */
+export const VACUOLE_ENERGY = 3;
 /** More needed to split for each extra color or receptor. */
 export const DIET_FULL = 1;
 /** How far from its twin a new blob appears. */

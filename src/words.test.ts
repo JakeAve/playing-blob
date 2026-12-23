@@ -10,6 +10,7 @@ const BODY: Body = {
   tails: 1,
   aware: false,
   wary: true,
+  splitting: null,
 };
 const MENU: FoodKind[] = [
   { color: "red", shape: "triangle" },
@@ -17,18 +18,24 @@ const MENU: FoodKind[] = [
 ];
 
 test("every change on offer gets a caption of its own", () => {
-  const offers = mutations(BODY, MENU, { metPredator: true, metPoison: true });
+  const offers = mutations(BODY, MENU, {
+    metPredator: true,
+    metPoison: true,
+    famineUntil: 1,
+  });
   const titles = offers.map((next) => caption(BODY, next).title);
   expect(titles.toSorted()).toEqual(
     [
       "Also eats red and blue circles",
       "Eats red and blue circles",
+      "Budding",
       "Eyespots",
       "No flagellum",
       "No cilia",
       "Stops eating blue",
       "Stops eating red",
       "Two flagella",
+      "Vacuole",
     ].toSorted(),
   );
 });

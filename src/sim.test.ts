@@ -6,14 +6,17 @@ import {
   kindOf,
   mutations,
   newWorld,
+  offersFor,
   orderChange,
   seeded,
+  splitsAt,
   step,
+  upkeep,
   type Body,
   type Color,
   type FoodKind,
 } from "./sim";
-import { HEIGHT, WIDTH } from "./tuning";
+import { BUD_ENERGY, FAMINE_STAY, HEIGHT, VACUOLE_ENERGY, WIDTH } from "./tuning";
 
 /** An ocean where nothing happens unless the test makes it. */
 const quiet = () => ({
@@ -23,8 +26,8 @@ const quiet = () => ({
   famine: Infinity,
   swarm: Infinity,
 });
-const PLAIN = { tails: 0, aware: false, wary: false };
-const UNMET = { metPredator: false, metPoison: false };
+const PLAIN = { tails: 0, aware: false, wary: false, splitting: null };
+const UNMET = { metPredator: false, metPoison: false, famineUntil: 0 };
 const RED_TRIANGLE: Body = { colors: ["red"], sockets: ["triangle"], ...PLAIN };
 const BLUE_TRIANGLE: Body = { colors: ["blue"], sockets: ["triangle"], ...PLAIN };
 const RED_CIRCLE: Body = { colors: ["red"], sockets: ["circle"], ...PLAIN };
@@ -77,6 +80,61 @@ test("a full blob splits into two, both changed if it was asked to", () => {
   expect(world.blobs.map((b) => kindOf(b.body)).sort()).toEqual(
     [BLUE_TRIANGLE, BLUE_TRIANGLE, RED_TRIANGLE, RED_TRIANGLE].map(kindOf).sort(),
   );
+});
+
+test("budding and vacuoles are offered from the first famine on, and one can replace the other", () => {
+  const offered = (body: Body, famineUntil: number) =>
+    mutations(body, MENU, { ...UNMET, famineUntil })
+      .filter((next) => next.splitting !== body.splitting)
+      .map((next) => next.splitting);
+  expect(offered(RED_TRIANGLE, 0)).toEqual([]);
+  expect(offered(RED_TRIANGLE, 9)).toEqual(["budding", "vacuole"]);
+  expect(offered({ ...RED_TRIANGLE, splitting: "budding" }, 9)).toEqual(["vacuole", null]);
+
+  const world = newWorld(seeded(1));
+  world.next = { ...quiet(), famine: 0 };
+  expect(offersFor(world, RED_TRIANGLE)).toEqual([]);
+  step(world, 1 / 30);
+  // They take their turn on the one card for body parts.
+  Object.assign(world, { metPredator: true, metPoison: true });
+  const drawn = new Set<string>();
+  for (let i = 0; i < 100; i++) {
+    world.offers.clear();
+    const offers = offersFor(world, RED_TRIANGLE);
+    expect(offers).toHaveLength(1);
+    drawn.add(kindOf(offers[0]!));
+  }
+  expect([...drawn].sort()).toEqual(["R-T-1", "R-T-A", "R-T-B", "R-T-V", "R-T-W"]);
+});
+
+test("budding splits sooner and a vacuole later, and no change makes energy from nothing", () => {
+  const ways = [null, "budding", "vacuole"] as const;
+  const [plain, budding, vacuole] = ways.map((splitting) => fullAt({ ...RED_TRIANGLE, splitting }));
+  expect(budding).toBeLessThan(plain!);
+  expect(vacuole).toBeGreaterThan(plain!);
+  for (const from of ways)
+    for (const to of ways) {
+      const world = newWorld(seeded(1));
+      Object.assign(world, { food: [], next: quiet() });
+      const blob = world.blobs[0]!;
+      world.blobs = [blob];
+      blob.body = { ...RED_TRIANGLE, splitting: from };
+      if (from !== to) orderChange(world, blob.id, { ...RED_TRIANGLE, splitting: to });
+      blob.energy = splitsAt(blob) - 0.1;
+      step(world, 1 / 30);
+      expect(world.blobs).toHaveLength(1);
+      const before = (blob.energy = splitsAt(blob) + 0.1);
+      step(world, 1 / 30);
+      expect(world.blobs.map((b) => b.body.splitting)).toEqual([to, to]);
+      expect(world.blobs.reduce((sum, b) => sum + b.energy, 0)).toBeLessThan(before);
+    }
+});
+
+test("without a bite, a new vacuole blob outlasts any famine and a new bud not even an average one", () => {
+  const [shortest, longest] = FAMINE_STAY;
+  const lasts = (energy: number) => energy / upkeep(RED_TRIANGLE);
+  expect(lasts(VACUOLE_ENERGY)).toBeGreaterThan(longest);
+  expect(lasts(BUD_ENERGY)).toBeLessThan((shortest + longest) / 2);
 });
 
 test("a change outlives the blob it was given to", () => {

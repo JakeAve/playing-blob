@@ -25,7 +25,8 @@ const VERSION = 1;
 const MOST_BLOBS = 5000;
 const MOST_FOOD = 10000;
 const MOST_PREDATORS = 50;
-const MOST_LISTED = 1000;
+/** More than there are species: 49 diets, 12 sets of other parts and 3 ways to split. */
+const MOST_LISTED = 2000;
 /** Each living species remembers a few dozen changes at most. */
 const MOST_OFFERED = 1e5;
 const FOOD_KINDS = COLORS.length * SHAPES.length;

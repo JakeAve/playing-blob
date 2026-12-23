@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import linkV1 from "./fixtures/link-v1.txt?raw";
 import saveV1 from "./fixtures/save-v1.json";
 import { adapt, play } from "./play";
-import { bodyOf, COLORS, kindOf, living, SHAPES, step, type World } from "./sim";
+import { bodyOf, COLORS, kindOf, living, SHAPES, SPLITTINGS, step, type World } from "./sim";
 import { fromLink, fromSave, pack, toLink, toSave, unpack } from "./snapshot";
 import { OFFERS_LAST, STEP } from "./tuning";
 
@@ -177,11 +177,25 @@ test("a species id spells out its body", () => {
     for (const sockets of some(SHAPES))
       for (const tails of [0, 1, 2])
         for (const aware of [false, true])
-          for (const wary of [false, true]) {
-            const body = { colors, sockets, tails, aware, wary };
-            expect(bodyOf(kindOf(body))).toEqual(body);
-          }
-  for (const kind of ["", "-", "R", "R-", "-T", "BR-T", "RR-T", "X-T", "R-T-", "R-T-0", "R-T-3"])
+          for (const wary of [false, true])
+            for (const splitting of [null, ...SPLITTINGS]) {
+              const body = { colors, sockets, tails, aware, wary, splitting };
+              expect(bodyOf(kindOf(body))).toEqual(body);
+            }
+  for (const kind of [
+    "",
+    "-",
+    "R",
+    "R-",
+    "-T",
+    "BR-T",
+    "RR-T",
+    "X-T",
+    "R-T-",
+    "R-T-0",
+    "R-T-3",
+    "R-T-BV",
+  ])
     expect(() => bodyOf(kind), kind).toThrow();
 });
 

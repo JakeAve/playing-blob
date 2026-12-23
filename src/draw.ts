@@ -1,6 +1,6 @@
 import {
-  fullAt,
   radiusOf,
+  splitsAt,
   type Body,
   type Color,
   type Predator,
@@ -153,6 +153,14 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.stroke();
   }
 
+  // A bud swells on one side, clear of every receptor, until it is ready to split off.
+  if (body.splitting === "budding") {
+    ctx.beginPath();
+    ctx.arc(r * 0.56, r * 0.97, r * (0.2 + 0.3 * Math.min(1, fullness)), 0, Math.PI * 2);
+    ctx.fillStyle = paint(body.colors.at(-1)!);
+    ctx.fill();
+  }
+
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fillStyle = paint("membrane");
@@ -176,6 +184,38 @@ export function drawBlob(ctx: CanvasRenderingContext2D, paint: Paint, look: Look
     ctx.arc(0, 0, r, from, from + slice);
     ctx.stroke();
   });
+  // A vacuole: a bubble of stored food that shrinks as it is used up. It makes room for eyespots,
+  // and is a pale tint of the blob's own color, because theirs is white.
+  if (body.splitting === "vacuole") {
+    const size = r * (body.aware ? 0.28 : 0.44);
+    const out = r * (body.aware ? 0.64 : 0.34);
+    // Never so small that its color is lost, or it looks like an eye.
+    const stored = size * (0.45 + 0.37 * Math.min(1, Math.max(0, fullness)));
+    ctx.save();
+    ctx.translate(out * 0.5, out * 0.87);
+    ctx.lineWidth = r * 0.08;
+    ctx.beginPath();
+    ctx.arc(0, 0, size, 0, Math.PI * 2);
+    ctx.fillStyle = paint("ink");
+    ctx.fill();
+    // The color, then a wash of white over it.
+    for (const [color, alpha] of [
+      [body.colors[0]!, 1],
+      ["select", 0.6],
+    ] as const) {
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      ctx.fillStyle = ctx.strokeStyle = paint(color);
+      ctx.beginPath();
+      ctx.arc(0, 0, size, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, stored, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   // Eyespots: a small core with a faint ring. Alarmed, it sends ripples at the threat.
   if (body.aware) {
     const alarmed = gaze !== undefined;
@@ -309,7 +349,7 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
       body: blob.body,
       radius,
       heading: blob.heading,
-      fullness: blob.energy / fullAt(blob.body),
+      fullness: blob.energy / splitsAt(blob),
       eating: blob.mouths,
       time: world.time + blob.id,
       gaze: blob.threat ? Math.atan2(blob.threat.y - blob.y, blob.threat.x - blob.x) : undefined,

@@ -3,7 +3,14 @@ import { kindOf, mutations, newWorld, offersFor, offersLeft, seeded, type Body }
 import { OFFERS_LAST } from "./tuning";
 import { newOptions } from "./words";
 
-const BODY: Body = { colors: ["red"], sockets: ["triangle"], tails: 1, aware: false, wary: false };
+const BODY: Body = {
+  colors: ["red"],
+  sockets: ["triangle"],
+  tails: 1,
+  aware: false,
+  wary: false,
+  splitting: null,
+};
 
 /** An ocean where everything has turned up. */
 function seen() {

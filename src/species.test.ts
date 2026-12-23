@@ -2,7 +2,14 @@ import { expect, test } from "vite-plus/test";
 import { addBlob, fullest, kindOf, living, newWorld, seeded, type Body } from "./sim";
 import { trendOf } from "./trend";
 
-const RED: Body = { colors: ["red"], sockets: ["triangle"], tails: 0, aware: false, wary: false };
+const RED: Body = {
+  colors: ["red"],
+  sockets: ["triangle"],
+  tails: 0,
+  aware: false,
+  wary: false,
+  splitting: null,
+};
 const BLUE: Body = { ...RED, colors: ["blue"] };
 
 test("living species are counted, most blobs first", () => {
