@@ -1,0 +1,34 @@
+{
+  "name": "evolution-game",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "prepare": "vp config",
+    "check": "vp check && svelte-check",
+    "fix": "vp check --fix",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "~7.1.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": "11.19.0",
+      "onFail": "download"
+    }
+  }
+}
