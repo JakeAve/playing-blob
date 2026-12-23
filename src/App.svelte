@@ -174,7 +174,7 @@
 
 <main>
   <header>
-    <h1 class="sr-only">Ocean</h1>
+    <h1 class="sr-only">Playing Blob</h1>
     <p><strong class="population">{number.format(population)}</strong> alive</p>
     <p class="muted">Most so far: {number.format(most)}</p>
     <div class="controls">
