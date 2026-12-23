@@ -1,4 +1,8 @@
-/* Breakpoints (literal rem in @media): 48rem = panel sections side by side */
+/*
+ * Built for a phone held upright. Breakpoints (literal rem in @media) only add to that:
+ *   wide  (width >= 35rem): a phone on its side, a tablet, a desktop. Below 45rem, smaller pictures.
+ *   short (height < 30rem): a phone on its side
+ */
 /* One theme on purpose: it is always dark under the sea. */
 :root {
   color-scheme: dark;
@@ -6,7 +10,7 @@
   --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
   --text-sm: 0.875rem;
   --text-base: 1rem;
-  --text-2xl: 2.5rem;
+  --text-lg: 1.625rem;
   --weight-bold: 650;
   --leading-tight: 1.15;
   --leading-normal: 1.5;
@@ -15,21 +19,34 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.625rem;
   --space-6: 2.5rem;
+  /* Clear of a phone's rounded corners, camera and home bar. */
+  --edge-top: max(var(--space-3), env(safe-area-inset-top));
+  --edge-side: max(var(--space-3), env(safe-area-inset-left), env(safe-area-inset-right));
+  --edge-bottom: max(var(--space-3), env(safe-area-inset-bottom));
 
   --size-target: 2.75rem;
-  --size-portrait: 3.5rem;
+  --size-portrait-chip: 1.75rem;
+  --size-chip: 3rem;
+  --size-species: 3.25rem;
+  --size-icon: 1.375rem;
+  --size-switch: 3.125rem;
+  --size-menu: 20rem;
+  --size-menu-wide: 35rem;
+  --size-panel-low: 32rem;
   --size-chart: min(16rem, 40dvh);
-  --size-dialog: 56rem;
-  --size-offer: 12rem;
-  --size-panel: 16rem;
-  /* Header plus panel: what the ocean has to leave room for on wide screens. */
-  --size-chrome: calc(var(--size-panel) + 4rem);
+  /* How wide the panel and History get once there is room to spare. */
+  --size-panel: min(56rem, 100vw - 2 * var(--edge-side));
+  --size-history: 40rem;
 
   --radius-md: 0.75rem;
+  --radius-lg: 1.625rem;
+  --radius-full: 99rem;
   --border-width: 1px;
   --focus-width: 3px;
   --duration-fast: 0.12s;
+  --duration-base: 0.32s;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --color-bg: #07141d;
@@ -39,6 +56,9 @@
   --color-text-muted: #9db5bc;
   --color-border: #35525f;
   --color-accent: #f3f7e8;
+  --color-panel: #091923f7;
+  --color-glass: #07141db8;
+  --color-veil: #040c12b3;
 
   --color-water-top: #0f4048;
   --color-water-deep: #0b2038;
@@ -68,11 +88,4 @@
   --color-line-8: #eb6263;
   --line-width: 2px;
   --line-width-strong: 4px;
-}
-
-@media (min-width: 48rem) {
-  :root {
-    --size-panel: 9rem;
-    --size-chrome: calc(var(--size-panel) + 4rem);
-  }
 }

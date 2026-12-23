@@ -1,5 +1,6 @@
 <script lang="ts">
   import { drawPortrait } from "./draw";
+  import Icon from "./Icon.svelte";
   import type { Body, World } from "./sim";
 
   // The ocean is held still while this is open, so nothing here has to keep up with it.
@@ -94,7 +95,7 @@
 <dialog {@attach open} {onclose} aria-labelledby="history">
   <header>
     <h2 id="history">History</h2>
-    <form method="dialog"><button>Close</button></form>
+    <form method="dialog"><button aria-label="Close" title="Close"><Icon name="close" /></button></form>
   </header>
 
   <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
@@ -175,23 +176,38 @@
 </dialog>
 
 <style>
+  /* It rises from the bottom, like the panel. */
   dialog {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    inline-size: min(100% - var(--space-4), var(--size-dialog));
-    max-block-size: calc(100dvh - var(--space-4));
-    padding: var(--space-4);
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: calc(100dvh - var(--edge-top) - var(--space-3));
+    max-block-size: none;
+    margin-block-end: 0;
+    padding: var(--space-3) var(--edge-side) var(--edge-bottom);
     border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-md);
+    border-block-end: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--color-bg);
     color: var(--color-text);
+  }
+  dialog::backdrop {
+    background: var(--color-veil);
   }
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     margin-block-end: var(--space-3);
+  }
+  header button {
+    display: grid;
+    place-content: center;
+    inline-size: var(--size-target);
+    padding: 0;
+    border-radius: var(--radius-full);
   }
   h2 {
     margin: 0;
@@ -281,6 +297,7 @@
     color: var(--color-text-muted);
   }
   .name {
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -301,5 +318,30 @@
   .name canvas {
     inline-size: var(--size-target);
     block-size: var(--size-target);
+  }
+
+  /* With the width for it: the graph on the left, the table on the right. */
+  @media (width >= 35rem) {
+    dialog {
+      display: grid;
+      grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0 var(--space-4);
+      inline-size: var(--size-panel);
+      max-block-size: var(--size-history);
+    }
+    header {
+      grid-column: 1 / -1;
+      margin-block-end: 0;
+    }
+    .chart {
+      grid-column: 1;
+      block-size: auto;
+    }
+    input {
+      grid-column: 1;
+    }
+    .list {
+      grid-area: 2 / 2 / 4 / 3;
+    }
   }
 </style>

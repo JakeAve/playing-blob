@@ -21,8 +21,17 @@ export type Rng = () => number;
 
 type Span = readonly [number, number];
 
+/** Every ocean is as big as this one, but shaped like the window it's in. */
 export const WIDTH = 2000;
 export const HEIGHT = 900;
+export type Size = { width: number; height: number };
+
+/** An ocean the shape of a window, always stored long side across, however a phone is held. */
+export function sizeFor(across: number, down: number): Size {
+  const ratio = Math.max(across, down) / Math.min(across, down);
+  const height = Math.sqrt((WIDTH * HEIGHT) / ratio);
+  return { width: height * ratio, height };
+}
 
 // Tuning
 /** For each kind of food in the ocean, in a wave of ordinary pace. */
@@ -163,7 +172,7 @@ export type Puff = {
 export type Census = { time: number; total: number; counts: Map<string, number> };
 /** A moment worth hearing. */
 export type Cue = "meal" | "poison" | "split" | "evolved" | "death" | "eaten" | "arrives";
-export type World = {
+export type World = Size & {
   rng: Rng;
   time: number;
   nextId: number;
@@ -312,17 +321,17 @@ export function addBlob(world: World, x: number, y: number, form: Body): Blob {
 }
 
 /** How far off screen something must be to be out of sight. */
-const outside = ({ x, y }: { x: number; y: number }, by: number) =>
-  x < -by || y < -by || x > WIDTH + by || y > HEIGHT + by;
+const outside = ({ width, height }: Size, { x, y }: { x: number; y: number }, by: number) =>
+  x < -by || y < -by || x > width + by || y > height + by;
 
 /** A point just past the edge, spread so that a drift this way covers the whole ocean evenly. */
-function entry(rng: Rng, heading: number, by: number) {
+function entry({ width, height }: Size, rng: Rng, heading: number, by: number) {
   const dx = Math.cos(heading);
   const dy = Math.sin(heading);
-  const sides = Math.abs(dx) * HEIGHT;
-  return rng() * (sides + Math.abs(dy) * WIDTH) < sides
-    ? { x: dx > 0 ? -by : WIDTH + by, y: rng() * HEIGHT }
-    : { x: rng() * WIDTH, y: dy > 0 ? -by : HEIGHT + by };
+  const sides = Math.abs(dx) * height;
+  return rng() * (sides + Math.abs(dy) * width) < sides
+    ? { x: dx > 0 ? -by : width + by, y: rng() * height }
+    : { x: rng() * width, y: dy > 0 ? -by : height + by };
 }
 
 /** Food drifts in past one edge and out past another. It never just appears. */
@@ -331,7 +340,7 @@ function addFood(world: World, { color, shape, heading, pace }: Stock) {
   const way = heading + between(rng, STRAY);
   const speed = pace * between(rng, RAGGED);
   const food: Food = {
-    ...entry(rng, way, FOOD_RADIUS * 2),
+    ...entry(world, rng, way, FOOD_RADIUS * 2),
     vx: Math.cos(way) * speed,
     vy: Math.sin(way) * speed,
     color,
@@ -446,12 +455,13 @@ function chance(world: World) {
 
 /** A lone predator or a pack: same colors, same side, same time to leave. */
 function sendPredators(
-  { luck, time, predators, cues }: World,
+  world: World,
   size: number,
   count: number,
   stay: Span,
   from: readonly Color[] = COLORS,
 ) {
+  const { luck, time, predators, cues } = world;
   const heading = luck() * Math.PI * 2;
   const colors = [...from];
   while (colors.length > count) colors.splice(Math.floor(luck() * colors.length), 1);
@@ -459,7 +469,7 @@ function sendPredators(
   cues.push("arrives");
   for (let i = 0; i < size; i++)
     predators.push({
-      ...entry(luck, heading, PREDATOR_GONE),
+      ...entry(world, luck, heading, PREDATOR_GONE),
       heading,
       colors,
       digesting: 0,
@@ -467,9 +477,14 @@ function sendPredators(
     });
 }
 
-export function newWorld(rng: Rng): World {
+export function newWorld(
+  rng: Rng,
+  { width, height }: Size = { width: WIDTH, height: HEIGHT },
+): World {
   const luck = seeded(rng() * 2 ** 32);
   const world: World = {
+    width,
+    height,
     rng,
     luck,
     time: 0,
@@ -505,9 +520,9 @@ export function newWorld(rng: Rng): World {
   };
   // The game opens on an ocean that has been drifting for a while already.
   for (let i = 0; i < START_FOOD; i++)
-    Object.assign(addFood(world, world.menu[0]!), { x: rng() * WIDTH, y: rng() * HEIGHT });
+    Object.assign(addFood(world, world.menu[0]!), { x: rng() * width, y: rng() * height });
   for (let i = 0; i < START_BLOBS; i++)
-    addBlob(world, 380 + i * 60, HEIGHT * 0.4, {
+    addBlob(world, 380 + i * 60, height * 0.4, {
       colors: ["red"],
       sockets: ["triangle"],
       tails: 0,
@@ -516,6 +531,17 @@ export function newWorld(rng: Rng): World {
     });
   record(world);
   return world;
+}
+
+/** Stretches the ocean, and everything in it, to a new shape: a turned phone, or a resized window. */
+export function resize(world: World, { width, height }: Size) {
+  const across = width / world.width;
+  const down = height / world.height;
+  for (const thing of [...world.blobs, ...world.food, ...world.predators, ...world.puffs]) {
+    thing.x *= across;
+    thing.y *= down;
+  }
+  Object.assign(world, { width, height });
 }
 
 function record({ time, blobs, species, history }: World) {
@@ -566,9 +592,10 @@ function swim(
   const pace = target ? speed : speed * 0.5;
   self.x += Math.cos(self.heading) * pace * dt;
   self.y += Math.sin(self.heading) * pace * dt;
-  const x = Math.min(WIDTH - margin, Math.max(margin, self.x));
-  const y = Math.min(HEIGHT - margin, Math.max(margin, self.y));
-  if (x !== self.x || y !== self.y) self.heading = Math.atan2(HEIGHT / 2 - y, WIDTH / 2 - x);
+  const { width, height } = world;
+  const x = Math.min(width - margin, Math.max(margin, self.x));
+  const y = Math.min(height - margin, Math.max(margin, self.y));
+  if (x !== self.x || y !== self.y) self.heading = Math.atan2(height / 2 - y, width / 2 - x);
   self.x = x;
   self.y = y;
 }
@@ -595,13 +622,13 @@ function pushApart(blobs: Blob[]) {
 }
 
 /** Straight away from the predator, bending along the walls instead of into them. */
-function escape(blob: Blob, { x, y }: Predator) {
+function escape({ width, height }: Size, blob: Blob, { x, y }: Predator) {
   const away = Math.hypot(blob.x - x, blob.y - y) || 1;
   const push = (at: number, size: number) =>
     Math.max(0, 1 - at / 120) - Math.max(0, 1 - (size - at) / 120);
   return {
-    x: blob.x + ((blob.x - x) / away + 1.5 * push(blob.x, WIDTH)) * 100,
-    y: blob.y + ((blob.y - y) / away + 1.5 * push(blob.y, HEIGHT)) * 100,
+    x: blob.x + ((blob.x - x) / away + 1.5 * push(blob.x, width)) * 100,
+    y: blob.y + ((blob.y - y) / away + 1.5 * push(blob.y, height)) * 100,
   };
 }
 
@@ -620,7 +647,7 @@ function feed(world: World, blob: Blob, dt: number) {
       ) ?? null;
   if (blob.threat) {
     blob.energy -= (ALARM_EFFORT + TAIL_EFFORT * blob.body.tails) * dt;
-    swim(world, blob, escape(blob, blob.threat), speed, 30, blob.id, dt);
+    swim(world, blob, escape(world, blob, blob.threat), speed, 30, blob.id, dt);
     return; // Too scared to eat.
   }
 
@@ -681,15 +708,16 @@ function reproduce(world: World, blob: Blob) {
 function hunt(world: World, hunter: Predator, dt: number) {
   hunter.digesting = Math.max(0, hunter.digesting - dt);
   const { x, y } = hunter;
+  const { width, height } = world;
   let target: { x: number; y: number } | undefined;
   let prey: Blob | undefined;
   if (world.time >= hunter.until) {
     // Done: straight out past whichever edge is nearest.
     const exits = [
-      { away: x, x: -WIDTH, y },
-      { away: WIDTH - x, x: WIDTH * 2, y },
-      { away: y, x, y: -HEIGHT },
-      { away: HEIGHT - y, x, y: HEIGHT * 2 },
+      { away: x, x: -width, y },
+      { away: width - x, x: width * 2, y },
+      { away: y, x, y: -height },
+      { away: height - y, x, y: height * 2 },
     ];
     target = exits.reduce((a, b) => (b.away < a.away ? b : a));
   } else {
@@ -701,7 +729,8 @@ function hunt(world: World, hunter: Predator, dt: number) {
         (blob) => blob.energy > 0 && blob.body.colors.some((c) => hunter.colors.includes(c)),
       );
     target =
-      prey ?? (outside(hunter, -PREDATOR_RADIUS) ? { x: WIDTH / 2, y: HEIGHT / 2 } : undefined);
+      prey ??
+      (outside(world, hunter, -PREDATOR_RADIUS) ? { x: width / 2, y: height / 2 } : undefined);
   }
   swim(world, hunter, target, PREDATOR_SPEED, -PREDATOR_GONE * 2, hunter.until, dt);
   if (!prey || Math.hypot(prey.x - hunter.x, prey.y - hunter.y) > PREDATOR_RADIUS) return;
@@ -719,7 +748,7 @@ export function step(world: World, dt: number) {
     food.x += food.vx * dt;
     food.y += food.vy * dt;
   }
-  world.food = world.food.filter((food) => !outside(food, FOOD_RADIUS * 2.5));
+  world.food = world.food.filter((food) => !outside(world, food, FOOD_RADIUS * 2.5));
   chance(world);
   const supply = FOOD_PER_SECOND * (world.time < world.famineUntil ? FAMINE_FOOD : 1);
   for (const kind of world.menu)
@@ -731,7 +760,7 @@ export function step(world: World, dt: number) {
   pushApart(world.blobs);
   for (const hunter of world.predators) hunt(world, hunter, dt);
   world.predators = world.predators.filter(
-    (hunter) => world.time < hunter.until || !outside(hunter, PREDATOR_GONE),
+    (hunter) => world.time < hunter.until || !outside(world, hunter, PREDATOR_GONE),
   );
 
   const dead = world.blobs.filter((blob) => blob.energy <= 0);
