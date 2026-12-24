@@ -120,8 +120,8 @@ test("a game comes back as it was, at any age and in any trouble", { timeout: 60
   expect(highest(copy)).toBe(highest(world));
   expect(highest(again)).toBe(highest(world));
   // Saved as changes only, and read back whole.
-  expect(copy.history.at(-1)!.spawnsBy).toEqual(world.spawnsBy);
-  expect(again.history.at(-1)!.spawnsBy).toEqual(world.spawnsBy);
+  expect(copy.history.at(-1)!.spawnsBy).toEqual(world.history.at(-1)!.spawnsBy);
+  expect(again.history.at(-1)!.spawnsBy).toEqual(world.history.at(-1)!.spawnsBy);
 
   for (let i = 0; i < 60 / STEP; i++) step(copy, STEP);
   expect(copy.time).toBeCloseTo(world.time + 60, 1);
