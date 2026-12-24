@@ -16,7 +16,8 @@ import {
   type Color,
   type FoodKind,
 } from "./sim";
-import { BUD_ENERGY, FAMINE_STAY, HEIGHT, VACUOLE_ENERGY, WIDTH } from "./tuning";
+import { adapt, play } from "./play";
+import { BUD_ENERGY, FAMINE_STAY, HEIGHT, START_BLOBS, VACUOLE_ENERGY, WIDTH } from "./tuning";
 
 /** An ocean where nothing happens unless the test makes it. */
 const quiet = () => ({
@@ -519,4 +520,22 @@ test("a split makes both halves a new generation, and only a change adds to the 
     { body: RED_CIRCLE, generation: 3 },
   ]);
   expect(first.line).toHaveLength(1);
+});
+
+test("every split counts as one spawn, and the census keeps count", () => {
+  const { world } = play(4, 3, adapt);
+  // Every id ever given out, less the blobs the ocean opened with.
+  expect(world.spawns).toBe(world.nextId - 1 - START_BLOBS);
+  expect(world.spawns).toBeGreaterThan(0);
+  const byKind = [...world.spawnsBy];
+  expect(byKind.length).toBeGreaterThan(1);
+  expect(byKind.reduce((sum, [, count]) => sum + count, 0)).toBe(world.spawns);
+  for (const [kind] of byKind) expect(world.species.has(kind)).toBe(true);
+  const counted = world.history.map(({ spawns }) => spawns);
+  expect(counted).toEqual(counted.toSorted((a, b) => a - b));
+  // A species' running count never drops, even once it has died out.
+  for (const [kind] of byKind) {
+    const line = world.history.map(({ spawnsBy }) => spawnsBy.get(kind) ?? 0);
+    expect(line).toEqual(line.toSorted((a, b) => a - b));
+  }
 });

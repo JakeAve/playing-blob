@@ -76,7 +76,13 @@ test("a friend is told what is in the ocean, and of predators only if there are 
 });
 
 test("the time kept going runs from taking over to the last census with a blob", () => {
-  const at = (time: number, total: number) => ({ time, total, counts: new Map() });
+  const at = (time: number, total: number) => ({
+    time,
+    total,
+    counts: new Map(),
+    spawns: 0,
+    spawnsBy: new Map(),
+  });
   expect(timeKept([at(50, 4), at(51, 6), at(300, 1), at(300.5, 0)])).toBe(250);
   expect(timeKept([at(50, 0)])).toBe(0);
 });
