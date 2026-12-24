@@ -32,7 +32,7 @@ export const BRISTLE_EFFORT = 0.01;
 export const BIRTH_ENERGY = 2;
 /** The same with budding: splits sooner, but a new plain blob starves in an average famine. */
 export const BUD_ENERGY = 1.5;
-/** And with a vacuole: splits later, but a new plain blob can outlast any famine. */
+/** And with a vacuole: splits later, but a new plain blob can outlast any famine of ordinary length. */
 export const VACUOLE_ENERGY = 3;
 /** More needed to split for each extra color or receptor. */
 export const DIET_FULL = 1;
@@ -150,6 +150,17 @@ export const FAMINE_STAY: Span = [25, 55];
 /** Packs of predators, all after the same colors. */
 export const SWARM_GAP: Span = [110, 260];
 export const SWARM_STAY: Span = [18, 32];
+
+// ---- The long game ----
+// With age, famines get longer and swarms bigger, without end. No colony lasts forever.
+
+/** Until the ocean is this old, both stay as they are above. It takes 30 to 60 minutes to find a groove. */
+export const CALM = 3600;
+/**
+ * From then on, each time this passes adds their ordinary length and size once more. At 300 the
+ * hardiest species lasts about 30 minutes more, and at 600 about an hour.
+ */
+export const HARSHER_EVERY = 300;
 
 // ---- The opening ----
 // Brings in one new thing at a time: a shape, poison, a color, then a lone predator. Each
