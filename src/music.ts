@@ -71,6 +71,12 @@ export type MusicSetting = { on: boolean; level: number };
 
 export const volumeOf = ({ on, level }: MusicSetting) => (on ? level : 0);
 
+/** What was saved, or for a new player, music on and quiet. */
+export function musicFrom(saved: unknown): MusicSetting {
+  const { on, level } = (saved ?? {}) as Partial<MusicSetting>;
+  return { on: on !== false, level: level && [1, 2, 3, 4].includes(level) ? level : 2 };
+}
+
 /** One step down. Below the first step is off. */
 export const quieter = ({ on, level }: MusicSetting): MusicSetting =>
   on && level > 1 ? { on, level: level - 1 } : { on: false, level };
