@@ -32,7 +32,8 @@ Tap a blob, then pick what it should become. The next time it's full, it splits
 in two, and both belong to the new species. If the whole colony dies out, you can start again in a new ocean.
 
 You can install it from your browser's menu (on iPhone, Share, then Add to Home Screen). Once
-it has loaded, it also works offline.
+it has loaded, it also works offline. On iPhone the installed game keeps its own saves, so it
+starts with a new ocean.
 
 ## Work on it
 

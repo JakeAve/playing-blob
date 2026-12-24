@@ -1,24 +1,30 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite-plus";
 
-/** Tells the service worker which files to keep, and names the version after what is in them. */
+/** Builds the service worker with a copy of the page and a list of the files to keep. */
 function offline(): Plugin {
   return {
     name: "offline",
     apply: "build",
+    buildStart() {
+      this.emitFile({ type: "chunk", id: "src/sw.js", fileName: "sw.js" });
+    },
     generateBundle: {
       order: "post",
       async handler(_, bundle) {
-        const page = bundle["index.html"];
-        if (page?.type !== "asset") throw new Error("The offline copy needs the page.");
-        const files = Object.keys(bundle).filter((file) => file !== "index.html");
-        // The other files are named after their contents, and the page names them.
-        const contents = new TextEncoder().encode(files.join() + String(page.source));
+        const { "index.html": page, "sw.js": worker, ...rest } = bundle;
+        if (page?.type !== "asset" || worker?.type !== "chunk")
+          throw new Error("The offline copy needs the page and the worker.");
+        const text = String(page.source);
+        const files = Object.keys(rest);
+        // The files are named after their contents, so this changes whenever anything does.
+        const contents = new TextEncoder().encode(files.join() + text);
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", contents));
-        const version = digest.slice(0, 8).join("-");
-        // The page is kept under the address people open, not under its file name.
-        const source = `const VERSION = "${version}";\nconst FILES = ${JSON.stringify(["./", ...files])};\n`;
-        this.emitFile({ type: "asset", fileName: "sw-files.js", source });
+        const given = { VERSION: digest.slice(0, 8).join("-"), PAGE: text, FILES: files };
+        const lines = Object.entries(given).map(
+          ([name, value]) => `const ${name} = ${JSON.stringify(value)};\n`,
+        );
+        worker.code = lines.join("") + worker.code;
       },
     },
   };
