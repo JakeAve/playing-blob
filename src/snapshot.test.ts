@@ -12,7 +12,7 @@ const highest = ({ history }: World) => Math.max(...history.map(({ total }) => t
 /** Everything a snapshot promises to keep, one value per line. */
 function kept(world: World) {
   const { width, height, time, menu, menuChanged, tide, predators } = world;
-  const { metPredator, metPoison, next, famineUntil } = world;
+  const { metPredator, metPoison, next, famineUntil, spawns } = world;
   const all = {
     width,
     height,
@@ -25,6 +25,8 @@ function kept(world: World) {
     metPoison,
     next,
     famineUntil,
+    spawns,
+    spawnsBy: [...world.spawnsBy],
     blobs: world.blobs.map(({ x, y, heading, body, energy, change, generation, line }) => {
       return {
         generation,
@@ -117,6 +119,9 @@ test("a game comes back as it was, at any age and in any trouble", { timeout: 60
   }
   expect(highest(copy)).toBe(highest(world));
   expect(highest(again)).toBe(highest(world));
+  // Saved as changes only, and read back whole.
+  expect(copy.history.at(-1)!.spawnsBy).toEqual(world.history.at(-1)!.spawnsBy);
+  expect(again.history.at(-1)!.spawnsBy).toEqual(world.history.at(-1)!.spawnsBy);
 
   for (let i = 0; i < 60 / STEP; i++) step(copy, STEP);
   expect(copy.time).toBeCloseTo(world.time + 60, 1);
@@ -130,7 +135,9 @@ test("a new game's clocks that never come due survive, and a link has one census
   expect(copy.next).toMatchObject({ tide: Infinity, visit: Infinity, famine: Infinity });
   expect(copy.menu[0]!.until).toBe(Infinity);
   expect(copy.tide).toBeNull();
-  expect(copy.history).toEqual([{ time: 0, total: 5, counts: new Map([["R-T", 5]]) }]);
+  expect(copy.history).toEqual([
+    { time: 0, total: 5, counts: new Map([["R-T", 5]]), spawns: 0, spawnsBy: new Map() },
+  ]);
   expect(copy).toMatchObject({ puffs: [], cues: [], nextId: 6 });
 });
 
@@ -153,6 +160,8 @@ test("a save from version 1 still opens", () => {
   // It was made before offers ran out, so each set gets a full turn from here.
   expect(world.offers.size).toBeGreaterThan(0);
   for (const { until } of world.offers.values()) expect(until).toBe(world.time + OFFERS_LAST);
+  // Saved before spawns were counted.
+  expect(world.spawns).toBe(0);
 });
 
 // A repeat would stop the panel from drawing, and a crafted link can hold as many as it likes.
@@ -238,6 +247,8 @@ test("damaged saves are refused", () => {
     (save) => (save.species = []),
     (save) => (save.history = []),
     (save) => (save.history[0][0] = 1e6),
+    (save) => (save.history[0][2] = 1),
+    (save) => (save.history[0][3] = [["R-T", 1]]),
     (save) => save.history.at(-1).splice(1, 1, []),
   ];
   for (const damage of damages) {

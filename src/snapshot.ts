@@ -74,6 +74,9 @@ export type Packed = {
   offers: [string, string[], Clock?][];
   /** For living species only: species, change, when it was last on show. */
   offered?: [string, string, number][];
+  /** Early saves don't count these. */
+  spawns?: number;
+  spawnsBy?: [string, number][];
 };
 
 export type Saved = {
@@ -83,8 +86,11 @@ export type Saved = {
   world: Packed;
   /** In order of first appearance, which decides their colors in History. */
   species: string[];
-  /** time, then how many of each species. */
-  history: [number, [string, number][]][];
+  /**
+   * time, how many of each species, spawns so far, spawns so far by species where that has changed
+   * since the entry before. Early saves stop before spawns.
+   */
+  history: [number, [string, number][], number?, [string, number][]?][];
 };
 
 /** To a tenth, for places and speeds. */
@@ -164,6 +170,8 @@ export function pack(world: World): Packed {
       const [parent = "", change = ""] = key.split(">");
       return ids.has(parent) ? [[parent, change, fine(at)]] : [];
     }),
+    spawns: world.spawns,
+    spawnsBy: [...world.spawnsBy],
   };
 }
 
@@ -266,6 +274,13 @@ export function unpack(data: unknown): World {
     ),
     species: new Map(),
     history: [],
+    spawns: number(packed.spawns ?? 0, 0),
+    spawnsBy: new Map(
+      list(packed.spawnsBy ?? [], MOST_LISTED).map(([kind, count]) => [
+        kindOf(bodyOf(kind)),
+        number(count, 1),
+      ]),
+    ),
   };
   const lines = list(packed.lines ?? [], MOST_BLOBS).map((line) => {
     let last = 0;
@@ -290,6 +305,8 @@ export function unpack(data: unknown): World {
     if (!line?.length) throw new Error(`No such family line: ${String(at)}`);
     blob.line = line;
   }
+  // A link has no history, so this is all that is left of a species that has died out.
+  for (const kind of world.spawnsBy.keys()) world.species.set(kind, bodyOf(kind));
   record(world);
   return world;
 }
@@ -309,12 +326,24 @@ function thin(history: Census[]): Census[] {
 }
 
 export function toSave(world: World): Saved {
+  // Every species there has ever been is in every census, so only what moved is written.
+  let before = new Map<string, number>();
+  const moved = (now: Map<string, number>) => {
+    const changes = [...now].filter(([kind, count]) => before.get(kind) !== count);
+    before = now;
+    return changes;
+  };
   return {
     v: VERSION,
     played: Date.now(),
     world: pack(world),
     species: [...world.species.keys()],
-    history: thin(world.history).map(({ time, counts }) => [fine(time), [...counts]]),
+    history: thin(world.history).map(({ time, counts, spawns, spawnsBy }) => [
+      fine(time),
+      [...counts],
+      spawns,
+      moved(spawnsBy),
+    ]),
   };
 }
 
@@ -324,7 +353,9 @@ export function fromSave(data: unknown): World {
   const world = unpack(saved.world);
   const species = new Map(list(saved.species, MOST_LISTED).map((kind) => [kind, bodyOf(kind)]));
   let earliest = 0;
-  const history = list(saved.history, MOST_LISTED).map(([at, kinds]): Census => {
+  let fewest = 0;
+  const running = new Map<string, number>();
+  const history = list(saved.history, MOST_LISTED).map(([at, kinds, spawns, byKind]): Census => {
     const counts = new Map<string, number>();
     let total = 0;
     for (const [kind, count] of list(kinds, MOST_LISTED)) {
@@ -333,7 +364,10 @@ export function fromSave(data: unknown): World {
       total += count;
     }
     earliest = number(at, earliest, world.time);
-    return { time: earliest, total, counts };
+    fewest = number(spawns ?? 0, fewest, world.spawns);
+    for (const [kind, count] of list(byKind ?? [], MOST_LISTED))
+      running.set(kind, number(count, running.get(kind) ?? 1, world.spawnsBy.get(kind) ?? 0));
+    return { time: earliest, total, counts, spawns: fewest, spawnsBy: new Map(running) };
   });
   // Nothing is counted after a census that found nobody.
   if (!history.length || (world.blobs.length && !history.at(-1)!.total))

@@ -89,7 +89,13 @@ export type Puff = {
   kind: "meal" | "poison" | "death" | "birth";
 };
 /** How many of each species were alive at one moment. Absent means none. */
-export type Census = { time: number; total: number; counts: Map<string, number> };
+export type Census = {
+  time: number;
+  total: number;
+  counts: Map<string, number>;
+  spawns: number;
+  spawnsBy: Map<string, number>;
+};
 /** A moment worth hearing. */
 export type Cue = "meal" | "poison" | "split" | "evolved" | "death" | "eaten" | "arrives";
 export type World = Size & {
@@ -122,6 +128,10 @@ export type World = Size & {
   species: Map<string, Body>;
   /** One census a second, ending with the one that finds nobody. */
   history: Census[];
+  /** Blobs added by splitting, ever. The ones the ocean opens with don't count. */
+  spawns: number;
+  /** The same, by the species of the new blob. Absent means none. */
+  spawnsBy: Map<string, number>;
 };
 
 /** Seedable RNG (mulberry32). */
@@ -500,6 +510,8 @@ export function newWorld(
     offered: new Map(),
     species: new Map(),
     history: [],
+    spawns: 0,
+    spawnsBy: new Map(),
   };
   // The game opens on an ocean that has been drifting for a while already.
   for (let i = 0; i < tune.START_FOOD; i++)
@@ -528,14 +540,14 @@ export function resize(world: World, { width, height }: Size) {
   Object.assign(world, { width, height });
 }
 
-export function record({ time, blobs, species, history }: World) {
+export function record({ time, blobs, species, history, spawns, spawnsBy }: World) {
   const counts = new Map<string, number>();
   for (const { body } of blobs) {
     const id = kindOf(body);
     if (!species.has(id)) species.set(id, body);
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  history.push({ time, total: blobs.length, counts });
+  history.push({ time, total: blobs.length, counts, spawns, spawnsBy: new Map(spawnsBy) });
 }
 
 /** A species with blobs alive right now. */
@@ -724,6 +736,11 @@ function reproduce(world: World, blob: Blob) {
   );
   twin.generation = blob.generation;
   twin.line = blob.line;
+  world.spawns++;
+  const id = kindOf(blob.body);
+  world.spawnsBy.set(id, (world.spawnsBy.get(id) ?? 0) + 1);
+  // Now, so that one that is gone before the next census still has its row.
+  if (!world.species.has(id)) world.species.set(id, blob.body);
 }
 
 function hunt(world: World, hunter: Predator, dt: number) {

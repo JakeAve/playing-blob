@@ -22,7 +22,7 @@ Use these words in anything a player sees or hears. The code keeps its older nam
 | species                 | kind, type                        | `kindOf`, `kinds` |
 | blob                    | cell, creature                    | `Blob`            |
 | evolve, change          | mutate, upgrade                   | `orderChange`     |
-| split in two            | divide, reproduce                 | `reproduce`       |
+| split in two, divide    | reproduce                         | `reproduce`       |
 | burns energy            | tiring, costs                     | `upkeep`          |
 
 A new part gets its real biological name if it has one that fits what it does. Say what

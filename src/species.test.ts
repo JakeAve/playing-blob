@@ -38,7 +38,13 @@ test("choosing a species picks its fullest blob that isn't already due to change
 });
 
 test("the trend line starts and ends on the real population, however long the game", () => {
-  const census = (total: number, time: number) => ({ total, time, counts: new Map() });
+  const census = (total: number, time: number) => ({
+    total,
+    time,
+    counts: new Map(),
+    spawns: 0,
+    spawnsBy: new Map(),
+  });
   expect(trendOf([census(5, 0)])).toBe("M1.0 2.0");
   const long = trendOf(Array.from({ length: 5000 }, (_, i) => census(i, i)));
   expect(long.split("L")).toHaveLength(24);
