@@ -242,7 +242,7 @@ test("damaged saves are refused", () => {
       ]),
     (save) => (save.world.blobs = Array(5001).fill(save.world.blobs[0])),
     (save) => (save.world.food = Array(10001).fill(save.world.food[0])),
-    (save) => (save.world.predators = Array(51).fill([1, 1, 0, ["red"], 0, 9])),
+    (save) => (save.world.predators = Array(5001).fill([1, 1, 0, ["red"], 0, 9])),
     (save) => (save.world.menu = Array(10).fill(save.world.menu[0])),
     (save) => (save.species = []),
     (save) => (save.history = []),
@@ -317,7 +317,7 @@ test("oversized, cut off and damaged links are refused", async () => {
   const bad: [string, unknown][] = [
     ["blobs", { ...packed, blobs: many(1001, blob) }],
     ["food", { ...packed, food: many(3001, food) }],
-    ["predators", { ...packed, predators: many(51, predator) }],
+    ["predators", { ...packed, predators: many(5001, predator) }],
     ["inflated size", { ...packed, padding: "a".repeat(200_000) }],
     ["note", { ...packed, note: 2 }],
     ["note", { ...packed, note: 0.5 }],
@@ -339,4 +339,16 @@ test("oversized, cut off and damaged links are refused", async () => {
   const crowded = play(1, 0).world;
   crowded.blobs = many(1001, crowded.blobs[0]!);
   await expect(toLink(crowded, null)).rejects.toThrow();
+});
+
+test("an old ocean's huge swarm can still be saved and shared", async () => {
+  const { world } = play(1, 0);
+  // Ten hours in.
+  world.time = world.history[0]!.time = 36_000;
+  world.next.swarm = world.time;
+  step(world, STEP);
+  const swarm = world.predators.length;
+  expect(swarm).toBeGreaterThan(400);
+  expect(fromSave(json(toSave(world))).predators).toHaveLength(swarm);
+  expect((await fromLink(await toLink(world, null))).world.predators).toHaveLength(swarm);
 });

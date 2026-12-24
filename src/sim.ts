@@ -341,6 +341,9 @@ const has = (kind: FoodKind, trait: Color | Shape) => kind.color === trait || ki
 const between = (rng: Rng, [low, high]: Span) => low + rng() * (high - low);
 const pick = <T>(rng: Rng, items: T[]): T | undefined => items[Math.floor(rng() * items.length)];
 
+/** How many times longer famines are, and bigger swarms are, in an ocean this old. */
+export const harshness = (time: number) => 1 + Math.max(0, time - tune.CALM) / tune.HARSHER_EVERY;
+
 /** How long a wave of food lasts, which way it drifts and how fast. None stops during the opening. */
 const wave = ({ luck, time, metPredator }: Pick<World, "luck" | "time" | "metPredator">) => ({
   until: metPredator ? time + between(luck, tune.FOOD_STAY) : Infinity,
@@ -413,7 +416,7 @@ function chance(world: World) {
 
   if (time >= next.famine) {
     if (!world.famineUntil) world.offers.clear();
-    world.famineUntil = time + between(luck, tune.FAMINE_STAY);
+    world.famineUntil = time + between(luck, tune.FAMINE_STAY) * harshness(time);
     next.famine = world.famineUntil + between(luck, tune.FAMINE_GAP);
   }
 
@@ -438,7 +441,7 @@ function chance(world: World) {
     next.swarm = time + between(luck, tune.SWARM_GAP);
     sendPredators(
       world,
-      pick(luck, tune.SWARM_SIZE)!,
+      Math.round(pick(luck, tune.SWARM_SIZE)! * harshness(time)),
       pick(luck, tune.SWARM_COLORS)!,
       tune.SWARM_STAY,
     );
