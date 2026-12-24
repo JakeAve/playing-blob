@@ -17,7 +17,16 @@ import {
   type FoodKind,
 } from "./sim";
 import { adapt, play } from "./play";
-import { BUD_ENERGY, FAMINE_STAY, HEIGHT, START_BLOBS, VACUOLE_ENERGY, WIDTH } from "./tuning";
+import {
+  BUD_ENERGY,
+  CALM,
+  FAMINE_STAY,
+  HARSHER_EVERY,
+  HEIGHT,
+  START_BLOBS,
+  VACUOLE_ENERGY,
+  WIDTH,
+} from "./tuning";
 
 /** An ocean where nothing happens unless the test makes it. */
 const quiet = () => ({
@@ -131,7 +140,7 @@ test("budding splits sooner and a vacuole later, and no change makes energy from
     }
 });
 
-test("without a bite, a new vacuole blob outlasts any famine and a new bud not even an average one", () => {
+test("without a bite, a new vacuole blob outlasts any ordinary famine and a new bud not even an average one", () => {
   const [shortest, longest] = FAMINE_STAY;
   const lasts = (energy: number) => energy / upkeep(RED_TRIANGLE);
   expect(lasts(VACUOLE_ENERGY)).toBeGreaterThan(longest);
@@ -445,6 +454,23 @@ test("a swarm comes in one pack, and always leaves some color safe", () => {
     expect(first!.colors.length).toBeLessThan(3);
     for (const hunter of rest)
       expect([hunter.colors, hunter.until]).toEqual([first!.colors, first!.until]);
+  }
+});
+
+test("famines get longer and swarms bigger with the ocean's age, without end", () => {
+  const at = (time: number) => {
+    const world = newWorld(seeded(1));
+    Object.assign(world, { time, blobs: [], next: { ...quiet(), famine: time, swarm: time } });
+    step(world, 1 / 30);
+    return { famine: world.famineUntil - world.time, swarm: world.predators.length };
+  };
+  const usual = at(0);
+  expect(at(CALM - 1).famine).toBeCloseTo(usual.famine);
+  expect(at(CALM - 1).swarm).toBe(usual.swarm);
+  for (const times of [2, 3, 50]) {
+    const later = at(CALM + (times - 1) * HARSHER_EVERY);
+    expect(later.famine / usual.famine).toBeCloseTo(times, 1);
+    expect(later.swarm / usual.swarm).toBeCloseTo(times, 1);
   }
 });
 
