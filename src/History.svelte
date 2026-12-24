@@ -143,7 +143,7 @@
 
   <div class="tabs" role="group" aria-label="View">
     {#each TABS as name (name)}
-      <button type="button" aria-pressed={tab === name} onclick={() => (tab = name)}>{name}</button>
+      <button type="button" aria-pressed={tab === name} onclick={() => ((tab = name), (focused = null))}>{name}</button>
     {/each}
   </div>
 
@@ -156,7 +156,7 @@
       <svg
         role="img"
         aria-label={totalling
-          ? `Spawns over time, in total and for each species. The table below has the numbers.`
+          ? "Spawns over time, in total and for each species. The table below has the numbers."
           : "Population over time, in total and for each species. The table below has the numbers."}
         onpointermove={point}
         onpointerdown={point}
@@ -245,7 +245,7 @@
             <td>{number.format(most)}</td>
           </tr>
           <!-- A shared ocean knows of species that died before its history begins. -->
-        {#each species.filter((kind) => kind.most).toSorted((a, b) => b.most - a.most) as kind (kind.id)}
+          {#each species.filter((kind) => kind.most).toSorted((a, b) => b.most - a.most) as kind (kind.id)}
             <tr class={{ gone: !kind.values[at] }}>
               <th scope="row">
                 {@render named(kind)}
@@ -439,8 +439,6 @@
     dialog {
       inline-size: var(--size-panel);
       max-block-size: var(--size-history);
-    }
-    dialog {
       display: grid;
       grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
       gap: 0 var(--space-4);
