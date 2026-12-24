@@ -3,15 +3,18 @@
 
   let {
     most,
+    kept,
+    spawns,
     onrestart,
     friend,
   }: {
     most: number;
+    /** How long the player kept them alive, in seconds. */
+    kept: number;
+    spawns: number;
     onrestart: () => void;
     /** Only for an ocean taken over from a friend. */
     friend?: {
-      /** How long the player kept it alive, in seconds. */
-      kept: number;
       /** What to call going to the player's own ocean. */
       own: string;
       onown: () => void;
@@ -28,18 +31,18 @@
 
 <section class={{ friend }}>
   <h2>Your blobs died out</h2>
+  <dl>
+    <div><dt class="muted">kept going</dt><dd>{clock(kept)}</dd></div>
+    <div><dt class="muted">total spawns</dt><dd>{number.format(spawns)}</dd></div>
+    <div><dt class="muted">most alive</dt><dd>{number.format(most)}</dd></div>
+  </dl>
   {#if friend}
-    <dl>
-      <div><dt class="muted">you kept them going</dt><dd>{clock(friend.kept)}</dd></div>
-      <div><dt class="muted">most alive</dt><dd>{number.format(most)}</dd></div>
-    </dl>
     {#if friend.again}
       <button type="button" class="button accent" {@attach focus} onclick={friend.onretry}>Try that moment again</button>
       <button type="button" class="button" onclick={friend.onsend}>Send it back</button>
     {/if}
     <button type="button" class="button" onclick={friend.onown}>{friend.own}</button>
   {:else}
-    <p class="muted">You had {number.format(most)} alive at your peak.</p>
     <button type="button" class="button accent" {@attach focus} onclick={onrestart}>Start a new ocean</button>
   {/if}
 </section>
@@ -61,13 +64,17 @@
   }
   dl {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+  }
+  .friend > dl {
     margin: 0;
   }
   dl > div {
     display: flex;
     flex-direction: column-reverse;
+    justify-content: flex-end;
     padding: var(--space-2);
     border-radius: var(--radius-md);
     background: var(--color-surface);

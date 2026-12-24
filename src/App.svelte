@@ -69,8 +69,9 @@
   let species = $state.raw<Living[]>([]);
   let population = $state(0);
   let most = $state(0);
-  /** How long a friend's ocean has been kept going, in seconds. */
+  /** How long the blobs have been kept going, in seconds. */
   let kept = $state(0);
+  let spawns = $state(0);
   let offers = $state.raw<Body[]>([]);
   let countdown = $state("");
   let chosen = $state.raw<
@@ -151,6 +152,7 @@
     population = world.blobs.length;
     most = world.history.reduce((best, census) => Math.max(best, census.total), 0);
     kept = timeKept(world.history);
+    spawns = world.spawns;
     trend = trendOf(world.history);
     if (before && !population) {
       sound.hear("over");
@@ -394,10 +396,11 @@
         {:else}
           <DiedOut
             {most}
+            {kept}
+            {spawns}
             onrestart={restart}
             friend={friends
               ? {
-                  kept,
                   own,
                   onown: goOwn,
                   again,
