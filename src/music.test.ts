@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { conductor, louder, quieter, sceneOf, volumeOf, type Layer } from "./music";
+import { conductor, louder, musicFrom, quieter, sceneOf, volumeOf, type Layer } from "./music";
 import { adapt, play } from "./play";
 import { seeded } from "./sim";
 
@@ -47,4 +47,10 @@ test("the rocker steps down to off, and back up from the first step", () => {
   // The switch keeps the step for next time.
   expect(volumeOf({ ...music, on: false })).toBe(0);
   expect(volumeOf(music)).toBe(4);
+});
+
+test("music starts on at 2, and a saved choice wins", () => {
+  expect(musicFrom(null)).toEqual({ on: true, level: 2 });
+  expect(musicFrom({ on: false, level: 3 })).toEqual({ on: false, level: 3 });
+  expect(musicFrom({ on: true, level: 9 })).toEqual({ on: true, level: 2 });
 });

@@ -1,5 +1,5 @@
 // Which sounds are on: effects and music, the player's choices, and what was silenced.
-import { musicPlayer, volumeOf, type MusicSetting } from "./music";
+import { musicPlayer, musicFrom, volumeOf, type MusicSetting } from "./music";
 import { forget, load, save } from "./save";
 import { speakers, type Sound } from "./sound";
 import type { World } from "./sim";
@@ -9,15 +9,10 @@ const MUSIC = "playing-blob-music";
 /** What the top bar's button silenced, so it can bring it back. */
 const HUSHED = "playing-blob-hushed";
 
-function savedMusic(): MusicSetting {
-  const { on, level } = (load(MUSIC) ?? {}) as Partial<MusicSetting>;
-  return { on: on === true, level: level && [1, 2, 3, 4].includes(level) ? level : 3 };
-}
-
 export function mixer() {
   const sounds = speakers();
   const player = musicPlayer();
-  const saved = savedMusic();
+  const saved = musicFrom(load(MUSIC));
   let effects = $state(load(EFFECTS_OFF) !== true);
   let music = $state.raw(saved);
   player.setVolume(volumeOf(saved));
@@ -76,7 +71,7 @@ export function mixer() {
         setMusic({ ...music, on: false });
         return;
       }
-      const had = (load(HUSHED) ?? { effects: true, music: false }) as {
+      const had = (load(HUSHED) ?? { effects: true, music: true }) as {
         effects: boolean;
         music: boolean;
       };
