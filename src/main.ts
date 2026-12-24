@@ -17,3 +17,11 @@ addEventListener("hashchange", () => location.replace(location.pathname + locati
 const { url, ...props } = await openGame(new URL(location.href));
 history.replaceState(null, "", url);
 mount(App, { target: document.querySelector("#app")!, props });
+
+// Lets the game be installed and opened offline. Not in development, where it would serve old code.
+// It works without, so a browser that refuses is fine.
+if (import.meta.env.PROD) {
+  navigator.serviceWorker
+    ?.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: "none" })
+    .catch(() => {});
+}

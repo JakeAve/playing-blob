@@ -9,6 +9,7 @@
 - `src/save.ts`: what the browser remembers between visits.
 - `src/session.ts`: which game a tab plays, and keeping it saved.
 - `src/snapshot.ts`: turning an ocean into plain JSON and back.
+- `src/sw.js`: the copy that opens offline. `vite.config.ts` gives it the page and files at build.
 - `src/styles/tokens.css`: every color, size and duration used in styles. `src/styles/base.css`:
   the few styles every part shares, like `.button`.
 
