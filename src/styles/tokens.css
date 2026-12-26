@@ -35,7 +35,7 @@
   --size-menu: 20rem;
   --size-menu-wide: 35rem;
   --size-panel-low: 32rem;
-  --size-lesson: 8rem;
+  --size-lesson: min(8rem, 22dvh);
   --size-chart: min(16rem, 40dvh);
   /* How wide the panel and History get once there is room to spare. */
   --size-panel: min(56rem, 100vw - 2 * var(--edge-side));

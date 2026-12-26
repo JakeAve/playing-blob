@@ -7,7 +7,8 @@ type Point = { x: number; y: number };
  * taller than it is wide shows them turned a quarter, and turning a phone never touches the game.
  */
 export function viewOf(across: number, down: number, world: Size) {
-  const upright = down > across;
+  // The tutorial's ocean can be the other way: longer from top to bottom of a wide space.
+  const upright = world.width >= world.height ? down > across : down < across;
   const scale = (upright ? down : across) / world.width;
   return {
     upright,

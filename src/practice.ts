@@ -22,14 +22,22 @@ const PLACES = [
   [0.75, 0.75],
 ] as const;
 
-const sized = (across: number, down: number): Size => {
-  const { width, height } = sizeFor(across, down);
-  return { width: width * ZOOM, height: height * ZOOM };
+/** Upright, its length runs down the screen, even in a space that is wider than it is tall. */
+const sized = (across: number, down: number, upright: boolean): Size => {
+  const scale = (sizeFor(across, down).width * ZOOM) / Math.max(across, down);
+  const [length, breadth] = upright ? [down, across] : [across, down];
+  return { width: length * scale, height: breadth * scale };
 };
 
 /** An ocean for a space this big, with squares that no blob can eat yet if there is a newcomer. */
-export function practice(across: number, down: number, newcomer: boolean, seed: number): World {
-  const world = newWorld(seeded(seed), sized(across, down));
+export function practice(
+  across: number,
+  down: number,
+  upright: boolean,
+  newcomer: boolean,
+  seed: number,
+): World {
+  const world = newWorld(seeded(seed), sized(across, down, upright));
   world.next.food = Infinity;
   const triangles = world.food.slice(0, FOODS);
   const squares = newcomer
@@ -54,8 +62,8 @@ export function practice(across: number, down: number, newcomer: boolean, seed: 
   return world;
 }
 
-export const refit = (world: World, across: number, down: number) =>
-  resize(world, sized(across, down));
+export const refit = (world: World, across: number, down: number, upright: boolean) =>
+  resize(world, sized(across, down, upright));
 
 export function practiceStep(world: World, dt: number) {
   step(world, dt);

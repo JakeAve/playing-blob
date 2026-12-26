@@ -58,6 +58,8 @@
   let water: HTMLCanvasElement;
   let dialog: HTMLDialogElement;
 
+  /** Goes by the window, so the ocean never turns when a taller card leaves it less room. */
+  const upright = () => innerHeight > innerWidth;
   const newSeed = () => Math.random() * 2 ** 32;
 
   function next() {
@@ -65,7 +67,7 @@
     if (at === NEW) return dialog.close();
     at++;
     if (at === TAP) {
-      world = practice(water.clientWidth, water.clientHeight, true, newSeed());
+      world = practice(water.clientWidth, water.clientHeight, upright(), true, newSeed());
       species = living(world);
     }
   }
@@ -104,7 +106,7 @@
   function live(canvas: HTMLCanvasElement) {
     water = canvas;
     // The dialog isn't open yet, so the canvas has no size. The observer below fits it once it has.
-    world = practice(innerWidth, innerHeight, false, newSeed());
+    world = practice(innerWidth, innerHeight, upright(), false, newSeed());
     let last = performance.now();
     let owed = 0;
     let frame = 0;
@@ -120,7 +122,7 @@
     const observer = new ResizeObserver(() => {
       const { clientWidth, clientHeight } = canvas;
       if (!clientWidth || !clientHeight) return;
-      refit(world, clientWidth, clientHeight);
+      refit(world, clientWidth, clientHeight, upright());
       const density = Math.min(2, devicePixelRatio);
       canvas.width = Math.round(clientWidth * density);
       canvas.height = Math.round(clientHeight * density);
@@ -318,6 +320,9 @@
     gap: var(--space-3);
     box-sizing: border-box;
     inline-size: min(100%, var(--size-panel-low));
+    /* With big text on a short screen it scrolls, and a strip of water still shows. */
+    max-block-size: calc(100dvh - var(--edge-top) - var(--size-target));
+    overflow-y: auto;
     margin-inline: auto;
     padding: var(--space-4) var(--space-4) var(--edge-bottom);
     border: var(--border-width) solid var(--color-border);
