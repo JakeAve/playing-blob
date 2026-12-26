@@ -9,6 +9,7 @@
     music,
     onmusic,
     onplay,
+    onhelp,
     onshare,
     onhistory,
     onrestart,
@@ -22,6 +23,7 @@
     music: MusicSetting;
     onmusic: (next: MusicSetting) => void;
     onplay: () => void;
+    onhelp: () => void;
     onshare: () => void;
     onhistory: () => void;
     onrestart: () => void;
@@ -61,6 +63,9 @@
         <button type="button" class="main" {@attach focus} onclick={onplay}><Icon name="play" />Keep playing</button>
       </div>
       <div class="rows">
+        <button type="button" onclick={onhelp}>
+          <Icon name="help" /><span>How to play</span><Icon name="more" />
+        </button>
         {#if population}
           <button type="button" onclick={onshare}>
             <Icon name="send" /><span>Share this moment</span><Icon name="more" />

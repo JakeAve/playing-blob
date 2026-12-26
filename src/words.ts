@@ -9,6 +9,35 @@ export const HINTS = [
   "A predator! It only eats blobs that share one of its colors.",
 ];
 
+/** The hint for a step of the opening. Someone who has finished the tutorial knows the basics. */
+export function hintFor(due: number, taught: boolean): string | undefined {
+  if (taught && due === 1) return undefined;
+  if (taught && due === 2) return "A new shape! Tap a blob to evolve it.";
+  return HINTS[due - 1];
+}
+
+/** The tutorial, one step at a time. */
+export const LESSONS = [
+  {
+    title: "These are your blobs",
+    text: "They swim and eat on their own. You decide how they evolve.",
+  },
+  {
+    title: "Food has to match twice",
+    text: "A blob eats food that matches its color and the shape of its receptor.",
+  },
+  { title: "Full blobs split", text: "A full blob splits in two. An empty one starves." },
+  {
+    title: "New food!",
+    text: "Your blobs can't eat red squares yet. Tap a blob to evolve it.",
+  },
+  { title: "Pick a change", text: "Every change has a cost." },
+  {
+    title: "A new species!",
+    text: "When your blob got full, it split into two that eat squares. If one food runs out, the other species can live on.",
+  },
+];
+
 /** What the sender of a link can say with it. A link holds the number, so add only at the end. */
 export const NOTES = ["Can you save them?", "Look at this!"];
 

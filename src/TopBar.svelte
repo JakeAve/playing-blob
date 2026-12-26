@@ -7,6 +7,8 @@
     audible,
     paused,
     fast,
+    help,
+    onhelp,
     onhistory,
     onsound,
     onpause,
@@ -18,6 +20,9 @@
     audible: boolean;
     paused: boolean;
     fast: boolean;
+    /** Whether to offer the tutorial here. */
+    help: boolean;
+    onhelp: () => void;
     onhistory: () => void;
     onsound: () => void;
     /** Pauses, or plays on if it is paused already. */
@@ -41,6 +46,11 @@
     <svg viewBox="0 0 46 20" aria-hidden="true"><path d={trend} /></svg>
   </button>
   <div class="controls">
+    {#if help}
+      <button type="button" class="button glass accent" aria-label="How to play" title="How to play" onclick={onhelp}>
+        <Icon name="help" />
+      </button>
+    {/if}
     <button
       type="button"
       class="button glass"
@@ -81,6 +91,7 @@
     inset-inline: var(--edge-side);
     display: flex;
     justify-content: space-between;
+    gap: var(--space-2);
     /* Only the buttons are in the way of a tap on the water. */
     pointer-events: none;
   }
@@ -89,6 +100,7 @@
   }
   .controls {
     display: flex;
+    flex: none;
     gap: var(--space-2);
   }
   .glass {
@@ -115,6 +127,8 @@
     font-variant-numeric: tabular-nums;
   }
   .count svg {
+    /* Gives way first when there is little room. */
+    min-inline-size: 0;
     inline-size: var(--size-target);
     fill: none;
     stroke: var(--color-text-muted);

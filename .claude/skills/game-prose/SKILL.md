@@ -30,13 +30,16 @@ it is in a few plain words the first time it's offered: "Tiny hairs that sense p
 
 ## Where the words live
 
-- `src/words.ts`: hints, captions, and `describe` for screen readers. `src/words.test.ts` lists the caption titles.
+- `src/words.ts`: hints, the tutorial's lessons, captions, and `describe` for screen readers. `src/words.test.ts` lists the caption titles.
 - `src/*.svelte`: labels, each in the part of the screen it belongs to.
 
 ## Patterns
 
 - **Hints:** up to three short sentences, for something new in the opening. An
   exclamation point is fine here, because something just arrived.
+- **Lessons:** the tutorial, called "How to play" on its buttons. A short title, then up to two
+  sentences. It teaches how to play, and hints tell what just arrived, so poison, new colors,
+  predators and cilia stay out of it.
 - **Captions:** a title that names the change, then what it gains and what it costs.
   No part is simply better than another, so never leave out the cost.
   - Part gained: **Cilia** / Tiny hairs that sense poison, but burn more energy near it.

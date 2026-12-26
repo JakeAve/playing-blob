@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { play } from "./play";
 import { mutations, speedOf, type Body, type FoodKind } from "./sim";
 import { PREDATOR_SPEED } from "./tuning";
-import { caption, clock, sizeUp, tally, timeKept } from "./words";
+import { caption, clock, hintFor, HINTS, sizeUp, tally, timeKept } from "./words";
 
 const BODY: Body = {
   colors: ["red", "blue"],
@@ -85,4 +85,14 @@ test("the time kept going runs from taking over to the last census with a blob",
   });
   expect(timeKept([at(50, 4), at(51, 6), at(300, 1), at(300.5, 0)])).toBe(250);
   expect(timeKept([at(50, 0)])).toBe(0);
+});
+
+test("finishing the tutorial drops the first hint, shortens the second and keeps the rest", () => {
+  const hints = (taught: boolean) => HINTS.map((_, i) => hintFor(i + 1, taught));
+  expect(hints(false)).toEqual(HINTS);
+  expect(hints(true)).toEqual([
+    undefined,
+    "A new shape! Tap a blob to evolve it.",
+    ...HINTS.slice(2),
+  ]);
 });
