@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { newWorld, resize, seeded, sizeFor } from "./sim";
 import { HEIGHT, WIDTH } from "./tuning";
-import { viewOf } from "./view";
+import { blobAt, viewOf } from "./view";
 
 test("an ocean takes the screen's shape, as big as ever, and the same held either way", () => {
   const { width, height } = sizeFor(844, 390);
@@ -42,4 +42,12 @@ test("a new shape moves everything with it and loses nothing", () => {
     expect(x).toBeLessThanOrEqual(world.width);
     expect(y).toBeLessThanOrEqual(world.height);
   }
+});
+
+test("a tap finds the blob nearest to it, and none out in the open", () => {
+  const world = newWorld(seeded(1), sizeFor(390, 844));
+  const blob = world.blobs[2]!;
+  const at = viewOf(390, 844, world).toScreen(blob);
+  expect(blobAt(world, 390, 844, at)).toBe(blob);
+  expect(blobAt(world, 390, 844, { x: 20, y: 830 })).toBeUndefined();
 });

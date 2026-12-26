@@ -12,6 +12,7 @@
     },
     history: { line: "M4 4v16h16M8 15l3.6-4.4 3 2.4L20 7" },
     restart: { line: "M5 12a7.2 7.2 0 1 0 2.3-5.3L5 8.8M5 4.4v4.4h4.4" },
+    help: { line: "M8.6 9a3.5 3.5 0 1 1 5.2 3.1c-1.2.7-1.8 1.4-1.8 2.7M12 18.9v.01" },
     more: { line: "M9.5 6l6 6-6 6" },
     close: { line: "M6 6L18 18M18 6L6 18" },
   } satisfies Record<string, { solid?: string; line?: string }>;

@@ -6,6 +6,7 @@
 - `src/words.ts`: words worked out from the game, like hints, captions and descriptions.
 - `src/*.svelte`: one part of the screen each. `src/App.svelte` only connects them.
 - `src/sound.ts` and `src/music.ts`: making the noise. `src/mixer.svelte.ts`: which of it is on.
+- `src/practice.ts`: the tutorial's own small ocean, where nothing goes wrong.
 - `src/save.ts`: what the browser remembers between visits.
 - `src/session.ts`: which game a tab plays, and keeping it saved.
 - `src/snapshot.ts`: turning an ocean into plain JSON and back.

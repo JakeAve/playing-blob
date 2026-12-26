@@ -3,6 +3,7 @@ import {
   splitsAt,
   type Body,
   type Color,
+  type FoodKind,
   type Predator,
   type Shape,
   type World,
@@ -405,7 +406,7 @@ export function drawOcean(canvas: HTMLCanvasElement, world: World, selected: num
   ctx.globalAlpha = 1;
 }
 
-export function drawPortrait(canvas: HTMLCanvasElement, body: Body) {
+export function drawPortrait(canvas: HTMLCanvasElement, body: Body, fullness = 0.8) {
   const size = canvas.clientWidth * devicePixelRatio;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
@@ -415,6 +416,16 @@ export function drawPortrait(canvas: HTMLCanvasElement, body: Body) {
     body,
     radius: size * 0.29,
     heading: -Math.PI / 2,
-    fullness: 0.8,
+    fullness,
   });
+}
+
+/** One piece of food, point up. */
+export function drawMeal(canvas: HTMLCanvasElement, food: FoodKind) {
+  const size = canvas.clientWidth * devicePixelRatio;
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.translate(size / 2, size / 2);
+  ctx.rotate(-Math.PI / 2);
+  drawFood(ctx, paintFrom(canvas), { ...food, poison: false }, size * 0.35);
 }

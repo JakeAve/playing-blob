@@ -35,9 +35,10 @@
   import Species from "./Species.svelte";
   import TopBar from "./TopBar.svelte";
   import { trendOf } from "./trend";
+  import Tutorial from "./Tutorial.svelte";
   import { STEP } from "./tuning";
-  import { viewOf } from "./view";
-  import { HINTS, hintsDue, newOptions, timeKept } from "./words";
+  import { blobAt, viewOf } from "./view";
+  import { hintFor, hintsDue, newOptions, timeKept } from "./words";
 
   const SPEEDS = [1, 3];
   /** How long a new food is news, in seconds. */
@@ -82,6 +83,21 @@
   const HINTS_READ = "playing-blob-hints-read";
   let read = $state(Number(load(HINTS_READ)) || 0);
   let due = $state(1);
+  /** Whether the tutorial has been finished or skipped. Absent means neither. */
+  const TUTORIAL = "playing-blob-tutorial";
+  const tutored = load(TUTORIAL);
+  let taught = $state(tutored === "finished");
+  /**
+   * The tutorial is up. The ocean holds still. It opens by itself only on a first visit, even one
+   * that was reloaded half way through.
+   */
+  let learning = $state(
+    untrack(
+      () => (how === "new" || how === "resumed") && opened.time === 0 && !tutored && !read,
+    ),
+  );
+  /** Opened by the player, not by itself. */
+  let replay = $state(false);
   /** The message about a link that didn't work is up, and no hint counts as read under it. */
   let badLink = $state(untrack(() => how === "bad-link"));
   // Late, because screen readers skip what was there from the start.
@@ -89,7 +105,7 @@
   setTimeout(() => (announce = true), 500);
   const hint = $derived.by(() => {
     if (badLink) return announce ? "That link didn't work, so this is your own ocean." : undefined;
-    return !friends && population && due > read ? HINTS[due - 1] : undefined;
+    return !friends && population && due > read ? hintFor(due, taught) : undefined;
   });
 
   /** A new food has just turned up. */
@@ -106,8 +122,7 @@
     untrack(
       () =>
         opened.blobs.length > 0 &&
-        (how === "resumed" ||
-          (how === "bad-link" && opened.time > 0) ||
+        (((how === "resumed" || how === "bad-link") && opened.time > 0) ||
           matchMedia("(prefers-reduced-motion: reduce)").matches),
     ),
   );
@@ -191,18 +206,8 @@
 
   function tapOcean(event: MouseEvent) {
     const box = ocean.getBoundingClientRect();
-    const { scale, toOcean } = viewOf(box.width, box.height, world);
-    const { x, y } = toOcean({ x: event.clientX - box.left, y: event.clientY - box.top });
-    let best: Blob | undefined;
-    // At least a fingertip wide, however small the ocean is drawn.
-    let reach = Math.max(36, 24 / scale);
-    for (const blob of world.blobs) {
-      const distance = Math.hypot(blob.x - x, blob.y - y);
-      if (distance < reach) {
-        best = blob;
-        reach = distance;
-      }
-    }
+    const tap = { x: event.clientX - box.left, y: event.clientY - box.top };
+    const best = blobAt(world, box.width, box.height, tap);
     if (best) {
       sound.hear("tap");
       panel = "open";
@@ -220,6 +225,18 @@
     panel = "low";
     snapshot();
     viewport.focus();
+  }
+
+  function learn() {
+    replay = learning = true;
+  }
+
+  function learned(finished: boolean) {
+    learning = false;
+    if (finished && menu) play();
+    if (taught) return;
+    taught = finished;
+    save(TUTORIAL, finished ? "finished" : "skipped");
   }
 
   function pause() {
@@ -306,7 +323,7 @@
       // Capped, so returning to a background tab doesn't fast-forward the ocean.
       const elapsed = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!paused && !arriving && !reading && !sharing) owed += elapsed * speed;
+      if (!paused && !arriving && !reading && !sharing && !learning) owed += elapsed * speed;
       for (; owed >= STEP; owed -= STEP) {
         step(world, STEP);
         for (const cue of world.cues) sound.hear(cue);
@@ -354,6 +371,8 @@
       audible={sound.audible}
       {paused}
       fast={speed !== 1}
+      help={!taught}
+      onhelp={learn}
       onhistory={() => (reading = world)}
       onsound={sound.toggleAll}
       onpause={paused ? play : pause}
@@ -445,6 +464,7 @@
     music={sound.music}
     onmusic={sound.changeMusic}
     onplay={play}
+    onhelp={learn}
     onshare={() => (sharing = world)}
     onhistory={() => (reading = world)}
     onrestart={restart}
@@ -452,6 +472,10 @@
     onown={goOwn}
     onclose={() => (menu = false)}
   />
+{/if}
+
+{#if learning}
+  <Tutorial {replay} hear={sound.hear} ondone={learned} />
 {/if}
 
 {#if reading}
